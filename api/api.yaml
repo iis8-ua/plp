@@ -181,8 +181,10 @@ paths:
       summary: Registrar y procesar un pago
       description: |
         Registra una transacción aprobada para la empresa autenticada a partir del ticket del
-        cuerpo (importe, moneda, método, productos y datos de pago). La moneda es `EUR` si no
-        se indica. Un cuerpo mal formado o una moneda no admitida devuelve 400.
+        cuerpo (importe, moneda, método, productos y datos de pago tokenizados). Para tarjeta
+        se envía `card_token`; el servidor no recibe PAN ni CVV y esos datos nunca se devuelven.
+        La moneda es `EUR` si no se indica. Un cuerpo mal formado o una moneda no admitida
+        devuelve 400.
       security:
         - bearerAuth: []
       requestBody:
@@ -1230,24 +1232,24 @@ components:
 
     PaymentData:
       type: object
-      description: Datos de pago correspondientes al tipo de pago elegido.
+      writeOnly: true
+      description: |
+        Datos de pago tokenizados, solamente se envían en la petición y nunca se devuelven
+        en una respuesta. El servidor no recibe PAN ni CVV: para tarjeta se usa `card_token`.
       properties:
-        card_number:
+        card_token:
           type: string
-          example: "4111111111111111"
-        expiry:
-          type: string
-          example: 12/28
-        cvv:
-          type: string
-          example: "123"
+          description: Token de tarjeta generado por el proveedor de pagos.
+          example: tok_8f14e45fceea167a
         holder:
           type: string
+          description: Nombre del titular, o `Cliente` si se omite.
           example: J. Pérez
         iban:
           type: string
+          description: Cuenta de destino cuando el método es `transfer`.
           example: ES9121000418450200051332
-      additionalProperties: true
+      additionalProperties: false
 
     PaymentRequest:
       type: object

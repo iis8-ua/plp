@@ -54,7 +54,7 @@ Body: {
   total_amount, currency: "EUR|USD|GBP" (opcional, EUR por defecto),
   payment_method: "card|cash|transfer",
   products: [ { product_id, name, quantity, unit_price } ],
-  payment_data: { card_number?, expiry?, cvv?, holder?, iban? }
+  payment_data: { card_token?, holder?, iban? }   # tokenizado; nunca PAN ni CVV
 }
 = 200: { transaction_id, status: "approved", authorized_amount, currency, balance }
 = 400: cuerpo mal formado o moneda no admitida

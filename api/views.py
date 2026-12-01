@@ -228,17 +228,17 @@ def pay(request):
     )
     payment_data = data.get('payment_data', {})
     holder = payment_data.get('holder') or 'Cliente'
-    card_number = payment_data.get('card_number') or ''
+    card_token = payment_data.get('card_token') or ''
 
     with transaction.atomic():
         info = InformacionPago.objects.create(metodo=metodo, titular=holder)
         if method_name == 'Tarjeta':
-            digits = card_number[-4:] or '0000'
+            digits = card_token[-4:] or '0000'
             Tarjeta.objects.create(
                 informacion=info,
                 marca='VISA',
                 ultimos4=digits,
-                caducidad=payment_data.get('expiry') or '12/30',
+                caducidad='12/30',
                 token=f'tok_{uuid.uuid4().hex}',
             )
         elif method_name == 'Transferencia':
@@ -268,7 +268,7 @@ def pay(request):
             motivo='Pago iniciado',
         )
 
-        rejected = card_number.endswith('0002')
+        rejected = card_token.endswith('0002')
         if rejected:
             tx.estado = Transaccion.Estado.RECHAZADA
             tx.motivo = 'Tarjeta no aceptada'
