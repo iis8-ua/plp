@@ -1,0 +1,81 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>API PLP · TPV — Documentación</title>
+<style>:root{--ink:#1d1a2b;--mu:#5d5a6e;--ac:#321A83;--bg:#fbfaff;--ln:#dcd8ee;--cd:#fff;--cb:#f1eefb}
+@media(prefers-color-scheme:dark){:root{--ink:#ebe8f7;--mu:#a9a5c0;--ac:#a99bf0;--bg:#141220;--ln:#322e4a;--cd:#1c1930;--cb:#241f3d}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.6 Georgia,serif;color:var(--ink);background:var(--bg);display:grid;grid-template-columns:220px minmax(0,1fr)}
+nav{position:sticky;top:0;height:100vh;padding:24px 18px;border-right:1px solid var(--ln);display:flex;flex-direction:column;gap:6px;font:15px system-ui,sans-serif}nav b{color:var(--ac);margin-bottom:8px}nav a{color:var(--mu);text-decoration:none}nav a:hover,nav a:focus-visible{color:var(--ac)}
+main{padding:40px clamp(18px,5vw,64px);max-width:980px}h1{font-size:2.3rem;margin:0 0 8px;color:var(--ac)}h2{margin-top:56px;padding-top:12px;border-top:3px solid var(--ac)}h3{margin:36px 0 4px;font:600 1.05rem system-ui,sans-serif;display:flex;gap:10px;align-items:center;flex-wrap:wrap}h4{font:600 .85rem system-ui,sans-serif;color:var(--mu);margin:18px 0 6px}
+code,pre{font:13.5px/1.5 ui-monospace,Menlo,monospace}pre{background:var(--cb);border:1px solid var(--ln);padding:12px;overflow-x:auto;border-radius:6px;margin:0}
+.m{font:700 .75rem system-ui;padding:3px 8px;border-radius:4px;color:#fff;background:#555}.GET{background:#1b7f5a}.POST{background:#321A83}.PUT{background:#a8620f}.DELETE{background:#b3261e}
+article{background:var(--cd);border:1px solid var(--ln);border-radius:8px;padding:6px 20px 20px;margin-top:20px}.au,.lead{color:var(--mu);margin:4px 0}table{width:100%;border-collapse:collapse;font:14px system-ui,sans-serif;display:block;overflow-x:auto}th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--ln);vertical-align:top}
+.box{background:var(--cb);border-left:4px solid var(--ac);padding:4px 16px;margin:16px 0}.todo{background:#ffe9a8;color:#3a2e00;padding:0 4px}
+@media(max-width:760px){body{display:block}nav{position:static;height:auto;flex-direction:row;flex-wrap:wrap;border:0;border-bottom:1px solid var(--ln)}}</style></head><body>
+<nav><b>API PLP · TPV</b><a href="#info">Información</a><a href="#auth">Autenticación</a><a href="#errores">Errores comunes</a><a href="#Sesión">Sesión</a><a href="#Pagos">Pagos</a><a href="#Reembolsos">Reembolsos</a></nav>
+<main><h1>API PLP · TPV</h1><p class="lead">Ingeniería Web · Curso 2026-27 · Versión 1.0.0</p>
+<section id="info"><h2>Información del proyecto</h2>
+<ul><li><b>Proyecto:</b> PLP (Pasa la Pasta) — TPV virtual</li><li><b>Grupo de prácticas:</b> G05</li>
+<li><b>Contacto:</b> Danil Launov · soporte.pasalapasta@gmail.com · 624 622 342</li>
+<li><b>URL base:</b> <a href="https://pasalapasta.spaincentral.cloudapp.azure.com/api">https://pasalapasta.spaincentral.cloudapp.azure.com/api</a></li>
+<li><b>Repositorio:</b> <a href="https://github.com/iis8-ua/plp">github.com/iis8-ua/plp</a></li></ul>
+<h3>Qué ofrece la API</h3><p>API REST (JSON) del TPV virtual PLP para que otros proyectos interoperen con él: registrar pagos y solicitar reembolsos. Los importes llevan dos decimales y los pagos pueden hacerse en EUR, USD o GBP (por defecto EUR) y cada moneda tiene su propio saldo.</p>
+<div class="box"><p>Esta documentación recoge únicamente las operaciones que los comercios invocan directamente: <code>POST /login</code>, <code>POST /pay</code> y <code>POST /refunds/request</code>. El resto de funcionalidades (saldo, retiradas, consultas, tickets y perfil) se gestionan desde la web.</p></div>
+</section>
+<section id="auth"><h2>Autenticación</h2><div class="box"><p>Las rutas protegidas esperan la cabecera <code>Authorization: Bearer &lt;token&gt;</code>. El token se obtiene con <code>POST /login</code>, caduca a los <b>3600 segundos</b> y después la API responde 401.</p></div>
+<h3>Cómo obtener credenciales</h3><p>Las credenciales (usuario y contraseña inicial) te las facilita el equipo de PLP al dar de alta tu empresa. El cambio de contraseña se realiza desde la web. Si no las tienes, contacta con la persona indicada arriba.</p>
+<pre>BASE=https://pasalapasta.spaincentral.cloudapp.azure.com/api
+TOKEN=$(curl -s -X POST "$BASE/login?user=tpv01" \
+  -H "Content-Type: application/json" \
+  -d '{"password":"mi-contrasena"}' | jq -r .token)</pre></section>
+<section id="errores"><h2>Gestión de errores</h2><p>Los errores devuelven JSON con <code>code</code>, <code>message</code> y, opcionalmente, <code>details</code>.</p>
+<pre>{"code":"INVALID_CREDENTIALS","message":"Usuario o contraseña incorrectos."}</pre>
+<table><tr><th>HTTP</th><th>Significado</th></tr><tr><td>400</td><td>Petición mal formada o parámetro inválido.</td></tr><tr><td>401</td><td>Token ausente, inválido o caducado.</td></tr><tr><td>403</td><td>El usuario no está vinculado a una empresa.</td></tr><tr><td>404</td><td>Recurso inexistente o identificador mal formado.</td></tr><tr><td>409</td><td>Conflicto con el estado actual.</td></tr><tr><td>422</td><td>Pago rechazado.</td></tr><tr><td>500</td><td>Error interno.</td></tr></table></section>
+<h2 style="margin-top:56px">Endpoints</h2><section id="Sesión"><h2>Sesión</h2><p class="lead">Inicio de sesión y obtención del token.</p><article id="POST-login"><h3><span class="m POST">POST</span><code>/login</code></h3><p>Inicia sesión y devuelve el token Bearer.</p><p class="au"><b>Autenticación:</b> Público</p><h4>Parámetros de consulta</h4><table><tr><th>Nombre</th><th>Tipo y rango</th><th>Oblig.</th><th>Descripción</th></tr><tr><td><code>user</code></td><td>string</td><td>sí</td><td>Nombre de usuario</td></tr></table><h4>Cuerpo (JSON)</h4><table><tr><th>Nombre</th><th>Tipo y rango</th><th>Oblig.</th><th>Descripción</th></tr><tr><td><code>password</code></td><td>string</td><td>sí</td><td>Contraseña del usuario</td></tr></table><pre>{
+  &quot;password&quot;: &quot;mi-contrasena&quot;
+}</pre><h4>Respuesta 200</h4><pre>{
+  &quot;token&quot;: &quot;eyJhbGciOi...&quot;,
+  &quot;token_type&quot;: &quot;Bearer&quot;,
+  &quot;expires_in&quot;: 3600,
+  &quot;user&quot;: {
+    &quot;id&quot;: &quot;usr_tpv01&quot;,
+    &quot;name&quot;: &quot;Laura Martínez&quot;,
+    &quot;role&quot;: &quot;comercio&quot;,
+    &quot;company_id&quot;: &quot;emp_001&quot;,
+    &quot;company_name&quot;: &quot;Comercio Ejemplo SL&quot;
+  }
+}</pre><h4>Errores</h4><table><tr><th>HTTP</th><th>Código</th><th>Cuándo</th></tr><tr><td>400</td><td><code>MISSING_USER</code></td><td>Falta el parámetro <code>user</code>.</td></tr><tr><td>401</td><td><code>INVALID_CREDENTIALS</code></td><td>Usuario inexistente o contraseña incorrecta.</td></tr></table><h4>Ejemplo</h4><pre>curl -X POST &quot;$BASE/login?user=tpv01&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &#x27;{&quot;password&quot;: &quot;mi-contrasena&quot;}&#x27;</pre></article></section>
+<section id="Pagos"><h2>Pagos</h2><p class="lead">Registro de cobros.</p><article id="POST-pay"><h3><span class="m POST">POST</span><code>/pay</code></h3><p>Registra y procesa un pago a partir del ticket del cuerpo, en la moneda indicada (EUR por defecto).</p><p class="au"><b>Autenticación:</b> Bearer · comercio (usuario vinculado a empresa)</p><h4>Cuerpo (JSON)</h4><table><tr><th>Nombre</th><th>Tipo y rango</th><th>Oblig.</th><th>Descripción</th></tr><tr><td><code>total_amount</code></td><td>number · ≥ 0, máx. 2 decimales</td><td>sí</td><td>Importe total del pago</td></tr><tr><td><code>currency</code></td><td>EUR, USD, GBP (por defecto EUR)</td><td>no</td><td>Moneda del pago</td></tr><tr><td><code>payment_method</code></td><td>card, cash, transfer</td><td>sí</td><td>Tipo de pago</td></tr><tr><td><code>products</code></td><td>array · mínimo 1 elemento</td><td>sí</td><td>Cada elemento: product_id (string), name (string), quantity (entero ≥ 1) y unit_price (number ≥ 0, 2 decimales)</td></tr><tr><td><code>payment_data</code></td><td>object</td><td>sí</td><td>Datos del pago según el método: card_number, expiry, cvv, holder o iban</td></tr></table><pre>{
+  &quot;total_amount&quot;: 12.5,
+  &quot;currency&quot;: &quot;EUR&quot;,
+  &quot;payment_method&quot;: &quot;card&quot;,
+  &quot;products&quot;: [
+    {
+      &quot;product_id&quot;: &quot;P-123&quot;,
+      &quot;name&quot;: &quot;Café&quot;,
+      &quot;quantity&quot;: 2,
+      &quot;unit_price&quot;: 1.5
+    }
+  ],
+  &quot;payment_data&quot;: {
+    &quot;card_number&quot;: &quot;4111111111111111&quot;,
+    &quot;expiry&quot;: &quot;12/28&quot;,
+    &quot;cvv&quot;: &quot;123&quot;,
+    &quot;holder&quot;: &quot;J. Pérez&quot;
+  }
+}</pre><h4>Respuesta 200</h4><pre>{
+  &quot;transaction_id&quot;: &quot;txn_8f14e45fceea167a&quot;,
+  &quot;status&quot;: &quot;approved&quot;,
+  &quot;authorized_amount&quot;: 12.5,
+  &quot;currency&quot;: &quot;EUR&quot;,
+  &quot;balance&quot;: 1262.5
+}</pre><h4>Errores</h4><table><tr><th>HTTP</th><th>Código</th><th>Cuándo</th></tr><tr><td>400</td><td><code>MALFORMED_BODY</code></td><td>Cuerpo mal formado o moneda no admitida.</td></tr><tr><td>401</td><td><code>—</code></td><td>Token ausente, inválido o caducado.</td></tr><tr><td>403</td><td><code>FORBIDDEN</code></td><td>El usuario no está vinculado a una empresa.</td></tr><tr><td>422</td><td><code>PAYMENT_REJECTED</code></td><td>Pago rechazado; no se abona al saldo.</td></tr><tr><td>500</td><td><code>PAYMENT_ERROR</code></td><td>Error interno al procesar el pago.</td></tr></table><h4>Ejemplo</h4><pre>curl -X POST &quot;$BASE/pay&quot; \
+  -H &quot;Authorization: Bearer $TOKEN&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &#x27;{&quot;total_amount&quot;: 12.5, &quot;currency&quot;: &quot;EUR&quot;, &quot;payment_method&quot;: &quot;card&quot;, &quot;products&quot;: [{&quot;product_id&quot;: &quot;P-123&quot;, &quot;name&quot;: &quot;Café&quot;, &quot;quantity&quot;: 2, &quot;unit_price&quot;: 1.5}], &quot;payment_data&quot;: {&quot;card_number&quot;: &quot;4111111111111111&quot;, &quot;expiry&quot;: &quot;12/28&quot;, &quot;cvv&quot;: &quot;123&quot;, &quot;holder&quot;: &quot;J. Pérez&quot;}}&#x27;</pre></article></section>
+<section id="Reembolsos"><h2>Reembolsos</h2><p class="lead">Solicitud de devoluciones.</p><article id="POST-refunds-request"><h3><span class="m POST">POST</span><code>/refunds/request</code></h3><p>Solicita el reembolso de una transacción de la empresa.</p><p class="au"><b>Autenticación:</b> Bearer · comercio (usuario vinculado a empresa)</p><h4>Parámetros de consulta</h4><table><tr><th>Nombre</th><th>Tipo y rango</th><th>Oblig.</th><th>Descripción</th></tr><tr><td><code>transaction_id</code></td><td>UUID</td><td>sí</td><td>Identificador de la transacción</td></tr><tr><td><code>reason</code></td><td>string · máx. 200</td><td>no</td><td>Motivo de la devolución</td></tr></table><h4>Respuesta 202</h4><pre>{
+  &quot;request_id&quot;: &quot;req_21b3d9&quot;,
+  &quot;transaction_id&quot;: &quot;txn_8f14e45fceea167a&quot;,
+  &quot;status&quot;: &quot;pending&quot;
+}</pre><h4>Errores</h4><table><tr><th>HTTP</th><th>Código</th><th>Cuándo</th></tr><tr><td>400</td><td><code>PAYMENT_NOT_REFUNDABLE</code></td><td>El pago no está aprobado.</td></tr><tr><td>401</td><td><code>—</code></td><td>Token ausente, inválido o caducado.</td></tr><tr><td>403</td><td><code>FORBIDDEN</code></td><td>El usuario no está vinculado a una empresa.</td></tr><tr><td>404</td><td><code>TRANSACTION_NOT_FOUND</code></td><td>La transacción no existe, no es de la empresa o el UUID es inválido.</td></tr><tr><td>409</td><td><code>REFUND_ALREADY_PENDING</code></td><td>Ya hay una devolución pendiente.</td></tr></table><h4>Ejemplo</h4><pre>curl -X POST &quot;$BASE/refunds/request?transaction_id=8f14e45f-ceea-467a-9c1e-2b3c4d5e6f70&quot; \
+  -H &quot;Authorization: Bearer $TOKEN&quot;</pre></article></section>
+<p class="lead" style="margin-top:56px">En los ejemplos, <code>$BASE</code> es la URL base y <code>$TOKEN</code> el token obtenido en el login.</p></main></body></html>
