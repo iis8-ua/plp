@@ -53,11 +53,11 @@ Cabecera Bearer. Requiere empresa.
 Body: {
   total_amount, currency: "EUR|USD|GBP" (opcional, EUR por defecto),
   payment_method: "card|cash|transfer",
-  products: [ { product_id, name, quantity, unit_price } ],
+  invoice: "LH-F2026-1048",                       # única referencia; también se usa como concepto
   payment_data: { card_token?, holder?, iban? }   # tokenizado; nunca PAN ni CVV
 }
 = 200: { transaction_id, status: "approved", authorized_amount, currency, balance }
-= 400: cuerpo mal formado o moneda no admitida
+= 400: cuerpo mal formado, moneda no admitida o factura repetida para la empresa
 = 403: usuario sin empresa
 = 422: pago rechazado (tarjeta terminada en 0002); no se abona al saldo
 

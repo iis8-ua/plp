@@ -71,7 +71,7 @@ La implementación actual es una **API REST/JSON** sobre Django + Django REST Fr
 
 | ID | Requisito | Endpoint | Prioridad |
 |---|---|---|---|
-| RF-15 | Registrar un pago con importe, método, productos y datos de pago. Requiere usuario con empresa. | `POST /pay` | Must |
+| RF-15 | Registrar un pago con importe, método, número de factura y datos de pago tokenizados. Requiere usuario con empresa. | `POST /pay` | Must |
 | RF-16 | El pago registra comercio receptor, concepto, importe, moneda, referencia, factura (nullable), fecha y estado. | — | Must |
 | RF-17 | Estados del pago: `PENDIENTE`, `APROBADA`, `RECHAZADA`, `REEMBOLSADA`. La API los expone como `pending`, `approved`, `rejected`, `refunded`. | — | Must |
 | RF-18 | `POST /pay` crea la transacción en `PENDIENTE`, la procesa y la finaliza en `APROBADA` o `RECHAZADA` (tarjeta terminada en 0002). | `POST /pay` | Must |

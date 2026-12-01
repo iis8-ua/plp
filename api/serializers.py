@@ -14,13 +14,6 @@ class WithdrawQuerySerializer(serializers.Serializer):
     )
 
 
-class ProductSerializer(serializers.Serializer):
-    product_id = serializers.CharField()
-    name = serializers.CharField()
-    quantity = serializers.IntegerField(min_value=1)
-    unit_price = serializers.FloatField(min_value=0)
-
-
 class PaymentDataSerializer(serializers.Serializer):
     card_token = serializers.CharField(required=False, allow_blank=True)
     holder = serializers.CharField(required=False, allow_blank=True)
@@ -36,13 +29,16 @@ class PaymentRequestSerializer(serializers.Serializer):
         choices=["EUR", "USD", "GBP"], required=False, default="EUR"
     )
     payment_method = serializers.ChoiceField(choices=["card", "cash", "transfer"])
-    products = ProductSerializer(many=True)
+    invoice = serializers.CharField(max_length=30, trim_whitespace=True)
     payment_data = PaymentDataSerializer()
 
-    def validate_products(self, value):
-        if not value:
-            raise serializers.ValidationError("Debe incluir al menos un producto.")
-        return value
+    def validate(self, attrs):
+        raw = self.initial_data
+        if isinstance(raw, dict) and 'products' in raw:
+            raise serializers.ValidationError(
+                {'products': 'Los detalles de producto ya no se admiten. Usa invoice.'}
+            )
+        return attrs
 
     def validate_payment_data(self, value):
         raw = self.initial_data.get('payment_data') or {}
