@@ -481,7 +481,9 @@ class ApiTests(APITestCase):
             format='json',
         )
         self.assertEqual(updated.status_code, 200)
+        self.assertEqual(len(updated.data['messages']), 2)
         self.assertEqual(updated.data['messages'][-1]['role'], 'comercio')
+        self.assertEqual(updated.data['messages'][-1]['message'], '¿Alguna novedad?')
 
         # El comercio no puede escribir en tickets de otra empresa.
         self.assertEqual(
@@ -499,6 +501,9 @@ class ApiTests(APITestCase):
         )
 
         self.login('tpv01')
+        ticket = Ticket.objects.get(numero=1086)
+        initial_messages = ticket.mensajes.count()
+        initial_history = ticket.historial.count()
         updated = self.client.put(
             '/ticket/update?id=1086',
             {'status': 'closed', 'reply': 'Incidencia resuelta.'},
@@ -506,7 +511,11 @@ class ApiTests(APITestCase):
         )
         self.assertEqual(updated.status_code, 200)
         self.assertEqual(updated.data['status'], 'closed')
+        self.assertEqual(len(updated.data['messages']), initial_messages + 1)
         self.assertEqual(updated.data['messages'][-1]['role'], 'tecnico')
+        self.assertEqual(updated.data['messages'][-1]['message'], 'Incidencia resuelta.')
+        self.assertEqual(len(updated.data['history']), initial_history + 1)
+        self.assertEqual(updated.data['history'][-1]['title'], 'Respuesta añadida')
 
         self.assertEqual(self.client.delete('/ticket/delete?id=1076').status_code, 200)
         self.assertEqual(self.client.delete('/ticket/delete?id=1076').status_code, 404)
