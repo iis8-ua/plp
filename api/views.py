@@ -83,6 +83,12 @@ def parse_uuid(value):
         return None
 
 
+def ticket_detail_queryset():
+    return Ticket.objects.select_related('empresa', 'tecnico').prefetch_related(
+        'mensajes__autor', 'historial__autor'
+    )
+
+
 def ticket_for(request, number):
     """Ticket visible para el usuario autenticado, o None."""
     try:
@@ -90,18 +96,18 @@ def ticket_for(request, number):
     except (TypeError, ValueError):
         return None
 
-    ticket = (
-        Ticket.objects.select_related('empresa', 'tecnico')
-        .prefetch_related('mensajes__autor', 'historial__autor')
-        .filter(numero=number)
-        .first()
-    )
+    ticket = ticket_detail_queryset().filter(numero=number).first()
     if not ticket:
         return None
     company = company_for(request.user)
     if role_for(request.user) == 'comercio' and ticket.empresa_id != (company.pk if company else None):
         return None
     return ticket
+
+
+def reload_ticket(ticket):
+    """Recarga mensajes e historial para que el payload incluya los cambios recientes."""
+    return ticket_detail_queryset().get(pk=ticket.pk)
 
 
 # ---------------------------------------------------------------- Autenticación
@@ -792,11 +798,7 @@ def merchant_company(request):
 
 
 def ticket_queryset(request):
-    queryset = (
-        Ticket.objects.select_related('empresa', 'tecnico')
-        .prefetch_related('mensajes__autor', 'historial__autor')
-        .order_by('-actualizado')
-    )
+    queryset = ticket_detail_queryset().order_by('-actualizado')
     if role_for(request.user) == 'comercio':
         queryset = queryset.filter(empresa=merchant_company(request))
     return queryset
@@ -876,7 +878,7 @@ def ticket_message(request):
     )
     ticket.save()
 
-    return Response(presenters.ticket_payload(ticket), status=status.HTTP_200_OK)
+    return Response(presenters.ticket_payload(reload_ticket(ticket)), status=status.HTTP_200_OK)
 
 
 @documented(200, 400, 401, 403, 404)
@@ -935,7 +937,7 @@ def ticket_update(request):
             )
 
     ticket.save()
-    return Response(presenters.ticket_payload(ticket), status=status.HTTP_200_OK)
+    return Response(presenters.ticket_payload(reload_ticket(ticket)), status=status.HTTP_200_OK)
 
 
 @documented(200, 400, 401, 403, 404)
@@ -980,7 +982,7 @@ def ticket_assign(request):
             descripcion=f'{previous} ya no está asignado al ticket.',
             autor=request.user,
         )
-        return Response(presenters.ticket_payload(ticket), status=status.HTTP_200_OK)
+        return Response(presenters.ticket_payload(reload_ticket(ticket)), status=status.HTTP_200_OK)
 
     if role == 'tecnico':
         technician = request.user
@@ -1012,7 +1014,7 @@ def ticket_assign(request):
         autor=request.user,
     )
 
-    return Response(presenters.ticket_payload(ticket), status=status.HTTP_200_OK)
+    return Response(presenters.ticket_payload(reload_ticket(ticket)), status=status.HTTP_200_OK)
 
 
 @documented(200, 401, 404)
