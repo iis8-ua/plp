@@ -22,11 +22,12 @@ class ProductSerializer(serializers.Serializer):
 
 
 class PaymentDataSerializer(serializers.Serializer):
-    card_number = serializers.CharField(required=False, allow_blank=True)
-    expiry = serializers.CharField(required=False, allow_blank=True)
-    cvv = serializers.CharField(required=False, allow_blank=True)
+    card_token = serializers.CharField(required=False, allow_blank=True)
     holder = serializers.CharField(required=False, allow_blank=True)
     iban = serializers.CharField(required=False, allow_blank=True)
+
+
+LEGACY_CARD_FIELDS = {'card_number', 'expiry', 'cvv'}
 
 
 class PaymentRequestSerializer(serializers.Serializer):
@@ -41,6 +42,14 @@ class PaymentRequestSerializer(serializers.Serializer):
     def validate_products(self, value):
         if not value:
             raise serializers.ValidationError("Debe incluir al menos un producto.")
+        return value
+
+    def validate_payment_data(self, value):
+        raw = self.initial_data.get('payment_data') or {}
+        if isinstance(raw, dict) and LEGACY_CARD_FIELDS.intersection(raw):
+            raise serializers.ValidationError(
+                'No se aceptan datos de tarjeta sin tokenizar. Usa card_token.'
+            )
         return value
 
 

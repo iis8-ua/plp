@@ -35,6 +35,20 @@ class ApiTests(APITestCase):
     def login(self, user):
         self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.tokens[user]}')
 
+    def assertNoCardData(self, payload):
+        sensitive = (
+            'card_number',
+            'card_token',
+            'cvv',
+            'expiry',
+            'payment_data',
+            'ultimos4',
+            'caducidad',
+            'iban',
+        )
+        for field in sensitive:
+            self.assertNotIn(field, payload)
+
     # ------------------------------------------------------------------ Auth
 
     def test_login(self):
@@ -152,6 +166,7 @@ class ApiTests(APITestCase):
         self.assertEqual(first['reason'], 'Pago correcto')
         self.assertEqual(len(first['history']), 1)
         self.assertEqual(first['history'][0]['status'], 'approved')
+        self.assertNoCardData(first)
 
         self.login('admin')
         self.assertEqual(self.client.get('/payments').status_code, 403)
@@ -174,7 +189,7 @@ class ApiTests(APITestCase):
                 'products': [
                     {'product_id': 'P-1', 'name': 'Café', 'quantity': 1, 'unit_price': 12.5}
                 ],
-                'payment_data': {'card_number': '4111111111111111', 'holder': 'Ana Pérez'},
+                'payment_data': {'card_token': 'tok_4111111111111111', 'holder': 'Ana Pérez'},
             },
             format='json',
         )
@@ -184,6 +199,7 @@ class ApiTests(APITestCase):
         self.assertEqual(response.data['currency'], 'EUR')
         self.assertEqual(response.data['balance'], 1262.5)
         self.assertNotIn('commission', response.data)
+        self.assertNoCardData(response.data)
         self.assertEqual(Transaccion.objects.count(), before + 1)
 
         tx = Transaccion.objects.get(id=response.data['transaction_id'])
@@ -200,6 +216,28 @@ class ApiTests(APITestCase):
         )
         self.assertEqual(saldo.saldo, Decimal('1262.50'))
 
+    def test_pay_rejects_raw_card_data(self):
+        self.login('comercio')
+        before = Transaccion.objects.count()
+        response = self.client.post(
+            '/pay',
+            {
+                'total_amount': 10,
+                'payment_method': 'card',
+                'products': [
+                    {'product_id': 'P-1', 'name': 'Café', 'quantity': 1, 'unit_price': 10}
+                ],
+                'payment_data': {
+                    'card_number': '4111111111111111',
+                    'expiry': '12/28',
+                    'cvv': '123',
+                },
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(Transaccion.objects.count(), before)
+
     def test_pay_in_usd_credits_usd_balance(self):
         self.login('comercio')
 
@@ -212,7 +250,7 @@ class ApiTests(APITestCase):
                 'products': [
                     {'product_id': 'P-2', 'name': 'Libro', 'quantity': 1, 'unit_price': 50}
                 ],
-                'payment_data': {'card_number': '4111111111111111', 'holder': 'Ana Pérez'},
+                'payment_data': {'card_token': 'tok_4111111111111111', 'holder': 'Ana Pérez'},
             },
             format='json',
         )
@@ -246,7 +284,7 @@ class ApiTests(APITestCase):
                 'products': [
                     {'product_id': 'P-1', 'name': 'Café', 'quantity': 1, 'unit_price': 10}
                 ],
-                'payment_data': {'card_number': '4111111111111111'},
+                'payment_data': {'card_token': 'tok_4111111111111111'},
             },
             format='json',
         )
@@ -264,7 +302,7 @@ class ApiTests(APITestCase):
                 'products': [
                     {'product_id': 'P-1', 'name': 'Libro', 'quantity': 1, 'unit_price': 20}
                 ],
-                'payment_data': {'card_number': '4000000000000002'},
+                'payment_data': {'card_token': 'tok_4000000000000002'},
             },
             format='json',
         )
