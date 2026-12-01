@@ -186,9 +186,7 @@ class ApiTests(APITestCase):
             {
                 'total_amount': 12.5,
                 'payment_method': 'card',
-                'products': [
-                    {'product_id': 'P-1', 'name': 'Café', 'quantity': 1, 'unit_price': 12.5}
-                ],
+                'invoice': 'LH-F2026-2001',
                 'payment_data': {'card_token': 'tok_4111111111111111', 'holder': 'Ana Pérez'},
             },
             format='json',
@@ -206,6 +204,8 @@ class ApiTests(APITestCase):
         self.assertEqual(tx.estado, Transaccion.Estado.APROBADA)
         self.assertEqual(tx.comision, Decimal('0.00'))
         self.assertEqual(tx.motivo, 'Pago correcto')
+        self.assertEqual(tx.num_factura, 'LH-F2026-2001')
+        self.assertEqual(tx.concepto, 'LH-F2026-2001')
         self.assertEqual(
             [event.estado for event in tx.historial.all()],
             [Transaccion.Estado.PENDIENTE, Transaccion.Estado.APROBADA],
@@ -224,9 +224,7 @@ class ApiTests(APITestCase):
             {
                 'total_amount': 10,
                 'payment_method': 'card',
-                'products': [
-                    {'product_id': 'P-1', 'name': 'Café', 'quantity': 1, 'unit_price': 10}
-                ],
+                'invoice': 'LH-F2026-2002',
                 'payment_data': {
                     'card_number': '4111111111111111',
                     'expiry': '12/28',
@@ -238,6 +236,43 @@ class ApiTests(APITestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(Transaccion.objects.count(), before)
 
+    def test_pay_rejects_product_details(self):
+        self.login('comercio')
+        before = Transaccion.objects.count()
+        response = self.client.post(
+            '/pay',
+            {
+                'total_amount': 10,
+                'payment_method': 'card',
+                'invoice': 'LH-F2026-2006',
+                'products': [
+                    {'product_id': 'P-1', 'name': 'Café', 'quantity': 1, 'unit_price': 10}
+                ],
+                'payment_data': {'card_token': 'tok_4111111111111111'},
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('products', response.data['message'])
+        self.assertEqual(Transaccion.objects.count(), before)
+
+    def test_pay_rejects_duplicate_invoice(self):
+        self.login('comercio')
+        before = Transaccion.objects.count()
+        response = self.client.post(
+            '/pay',
+            {
+                'total_amount': 10,
+                'payment_method': 'card',
+                'invoice': 'LH-F2026-1048',
+                'payment_data': {'card_token': 'tok_4111111111111111'},
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data['code'], 'INVOICE_ALREADY_EXISTS')
+        self.assertEqual(Transaccion.objects.count(), before)
+
     def test_pay_in_usd_credits_usd_balance(self):
         self.login('comercio')
 
@@ -247,9 +282,7 @@ class ApiTests(APITestCase):
                 'total_amount': 50,
                 'currency': 'USD',
                 'payment_method': 'card',
-                'products': [
-                    {'product_id': 'P-2', 'name': 'Libro', 'quantity': 1, 'unit_price': 50}
-                ],
+                'invoice': 'LH-F2026-2003',
                 'payment_data': {'card_token': 'tok_4111111111111111', 'holder': 'Ana Pérez'},
             },
             format='json',
@@ -281,9 +314,7 @@ class ApiTests(APITestCase):
                 'total_amount': 10,
                 'currency': 'CHF',
                 'payment_method': 'card',
-                'products': [
-                    {'product_id': 'P-1', 'name': 'Café', 'quantity': 1, 'unit_price': 10}
-                ],
+                'invoice': 'LH-F2026-2004',
                 'payment_data': {'card_token': 'tok_4111111111111111'},
             },
             format='json',
@@ -299,9 +330,7 @@ class ApiTests(APITestCase):
             {
                 'total_amount': 20,
                 'payment_method': 'card',
-                'products': [
-                    {'product_id': 'P-1', 'name': 'Libro', 'quantity': 1, 'unit_price': 20}
-                ],
+                'invoice': 'LH-F2026-2005',
                 'payment_data': {'card_token': 'tok_4000000000000002'},
             },
             format='json',

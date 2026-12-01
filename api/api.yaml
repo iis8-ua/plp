@@ -180,11 +180,11 @@ paths:
         - Caja
       summary: Registrar y procesar un pago
       description: |
-        Registra una transacción aprobada para la empresa autenticada a partir del ticket del
-        cuerpo (importe, moneda, método, productos y datos de pago tokenizados). Para tarjeta
-        se envía `card_token`; el servidor no recibe PAN ni CVV y esos datos nunca se devuelven.
-        La moneda es `EUR` si no se indica. Un cuerpo mal formado o una moneda no admitida
-        devuelve 400.
+        Registra una transacción aprobada para la empresa autenticada usando el número de
+        factura del comercio como única referencia del pago (importe, moneda, método, `invoice`
+        y datos de pago tokenizados). Para tarjeta se envía `card_token`; el servidor no recibe
+        PAN ni CVV y esos datos nunca se devuelven. La moneda es `EUR` si no se indica. Un cuerpo
+        mal formado, una moneda no admitida o una factura repetida devuelven 400.
       security:
         - bearerAuth: []
       requestBody:
@@ -201,7 +201,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/PaymentResponse"
         "400":
-          description: El cuerpo de la petición está mal formado.
+          description: El cuerpo está mal formado, la moneda no es válida o la factura ya está registrada para la empresa.
           content:
             application/json:
               schema:
@@ -1205,31 +1205,6 @@ components:
           description: Saldo restante de esa moneda tras la retirada.
           example: 1225.25
 
-    Product:
-      type: object
-      required:
-        - product_id
-        - name
-        - quantity
-        - unit_price
-      properties:
-        product_id:
-          type: string
-          example: P-123
-        name:
-          type: string
-          example: Café
-        quantity:
-          type: integer
-          minimum: 1
-          example: 2
-        unit_price:
-          type: number
-          format: double
-          multipleOf: 0.01
-          minimum: 0
-          example: 1.5
-
     PaymentData:
       type: object
       writeOnly: true
@@ -1256,7 +1231,7 @@ components:
       required:
         - total_amount
         - payment_method
-        - products
+        - invoice
         - payment_data
       properties:
         total_amount:
@@ -1283,11 +1258,12 @@ components:
             - transfer
           description: Tipo de pago.
           example: card
-        products:
-          type: array
-          minItems: 1
-          items:
-            $ref: "#/components/schemas/Product"
+        invoice:
+          type: string
+          minLength: 1
+          maxLength: 30
+          description: Número de factura del comercio; identifica el pago y se usa como concepto.
+          example: LH-F2026-1048
         payment_data:
           $ref: "#/components/schemas/PaymentData"
 

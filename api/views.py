@@ -221,6 +221,14 @@ def pay(request):
     serializer.is_valid(raise_exception=True)
     data = serializer.validated_data
     company = company_for(request.user)
+    invoice = data['invoice']
+
+    if Transaccion.objects.filter(receptor=company, num_factura=invoice).exists():
+        return error_response(
+            'INVOICE_ALREADY_EXISTS',
+            'Ya existe un pago con esa factura para la empresa.',
+            status.HTTP_400_BAD_REQUEST,
+        )
 
     method_name = PAYMENT_METHOD_TO_CATALOG[data['payment_method']]
     metodo, _ = MetodoPago.objects.get_or_create(
@@ -255,12 +263,13 @@ def pay(request):
         tx = Transaccion.objects.create(
             receptor=company,
             informacion=info,
-            concepto=', '.join(product['name'] for product in data['products']),
+            concepto=invoice,
             cantidad=Decimal(str(data['total_amount'])),
             moneda_id=currency,
             estado=Transaccion.Estado.PENDIENTE,
             motivo='Pago iniciado',
             referencia=reference,
+            num_factura=invoice,
         )
         TransaccionHistorial.objects.create(
             transaccion=tx,
