@@ -159,7 +159,7 @@ onMounted(async () => {
         <section class="rounded-lg border border-line bg-white p-6">
           <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <h2 class="text-[22px] font-semibold leading-[1.5] text-ink">{{ ticket.subject }}</h2>
-            <StatusBadge kind="ticket" :status="ticket.status" />
+            <StatusBadge kind="ticket" :status="status" />
           </div>
 
           <div class="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2">
