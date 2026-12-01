@@ -87,8 +87,8 @@ onMounted(() => {
       </div>
       <div class="rounded-lg border border-line bg-white p-5">
         <div class="flex items-start justify-between gap-3">
-          <p class="text-[14px] font-medium leading-[1.5] text-muted">En proceso</p>
-          <span class="rounded-pill bg-info-bg px-2.5 py-1 text-[11px] font-semibold leading-none text-info-text">
+          <p class="whitespace-nowrap text-[14px] font-medium leading-[1.5] text-muted">En proceso</p>
+          <span class="whitespace-nowrap rounded-pill bg-info-bg px-2.5 py-1 text-[11px] font-semibold leading-none text-info-text">
             En proceso
           </span>
         </div>
