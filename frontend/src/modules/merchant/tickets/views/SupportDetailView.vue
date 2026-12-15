@@ -5,6 +5,7 @@ import { useSupportStore } from '@/stores/support.store'
 import { useUiStore } from '@/stores/ui.store'
 import AppBreadcrumbs from '@/shared/components/layout/AppBreadcrumbs.vue'
 import Timeline from '@/shared/components/data/Timeline.vue'
+import AppAvatar from '@/shared/components/ui/AppAvatar.vue'
 import AppButton from '@/shared/components/ui/AppButton.vue'
 import AppTextarea from '@/shared/components/ui/AppTextarea.vue'
 import PageErrorState from '@/shared/components/ui/PageErrorState.vue'
@@ -78,6 +79,22 @@ onMounted(() => {
             <p class="mt-1 text-[13px] leading-[1.5] text-muted">
               Creado el {{ formatFullDateTime(ticket.createdAt) }}
             </p>
+
+            <div class="mt-4">
+              <p class="text-[14px] font-semibold leading-[1.5] text-ink">Atendido por</p>
+              <div v-if="ticket.assignee" class="mt-2 flex items-center gap-2">
+                <AppAvatar :name="ticket.assignee.name" :size="32" shape="circle" tone="brand" />
+                <div>
+                  <p class="text-[14px] font-medium leading-[1.5] text-ink">
+                    {{ ticket.assignee.name }}
+                  </p>
+                  <p class="text-[12px] leading-[1.5] text-muted">Técnico de soporte</p>
+                </div>
+              </div>
+              <p v-else class="mt-2 text-[14px] leading-[1.5] text-muted">
+                Todavía no hay un técnico asignado. Te atenderemos en breve.
+              </p>
+            </div>
 
             <div class="mt-5 border-t border-line pt-5">
               <p class="text-[14px] font-semibold leading-[1.5] text-ink">Descripción</p>

@@ -71,10 +71,10 @@ La implementación actual es una **API REST/JSON** sobre Django + Django REST Fr
 
 | ID | Requisito | Endpoint | Prioridad |
 |---|---|---|---|
-| RF-15 | Registrar un pago con importe, método, productos y datos de pago. Requiere usuario con empresa. | `POST /pay` | Must |
+| RF-15 | Registrar un pago con importe, método, número de factura y datos de pago tokenizados. Requiere usuario con empresa. | `POST /pay` | Must |
 | RF-16 | El pago registra comercio receptor, concepto, importe, moneda, referencia, factura (nullable), fecha y estado. | — | Must |
 | RF-17 | Estados del pago: `PENDIENTE`, `APROBADA`, `RECHAZADA`, `REEMBOLSADA`. La API los expone como `pending`, `approved`, `rejected`, `refunded`. | — | Must |
-| RF-18 | `POST /pay` crea la transacción en `PENDIENTE`, la procesa y la finaliza en `APROBADA` o `RECHAZADA` (tarjeta 4242 4242 4242 4242). | `POST /pay` | Must |
+| RF-18 | `POST /pay` crea la transacción en `PENDIENTE`, la procesa y la finaliza en `APROBADA` o `RECHAZADA` (card_token de la tarjeta 4242 4242 4242 4242, p. ej. `tok_4242424242424242`). | `POST /pay` | Must |
 | RF-19 | El número de factura es único por comercio; puede ser nulo. | — | Must |
 | RF-20 | Multimoneda en pagos y saldos. `POST /pay` acepta `currency` opcional (`EUR`, `USD` o `GBP`; por defecto `EUR`) y abona en el saldo de esa moneda. | — | Should |
 | RF-21 | No se almacenan PAN ni CVV; se guarda token, últimos 4 y caducidad en tarjetas. | — | Must |
@@ -185,7 +185,7 @@ La implementación actual es una **API REST/JSON** sobre Django + Django REST Fr
 
 ### 7.2 Pagos y saldo
 
-- **US-08 · Pagar**: usuario con empresa; el pago pasa por `PENDIENTE` y termina en `APROBADA` (200) o `RECHAZADA` (422, tarjeta 4242 4242 4242 4242). Se puede indicar `currency` (EUR por defecto; EUR/USD/GBP). Al aprobarse se abona el importe completo al saldo de esa moneda; al rechazarse no se abona. 400 cuerpo o moneda inválidos; sin PAN/CVV.
+- **US-08 · Pagar**: usuario con empresa; el pago pasa por `PENDIENTE` y termina en `APROBADA` (200) o `RECHAZADA` (422, card_token de la tarjeta 4242 4242 4242 4242, p. ej. `tok_4242424242424242`). Se puede indicar `currency` (EUR por defecto; EUR/USD/GBP). Al aprobarse se abona el importe completo al saldo de esa moneda; al rechazarse no se abona. 400 cuerpo o moneda inválidos; sin PAN/CVV.
 - **US-09 · Consultar pagos**: solo los de la empresa; cliente, referencia, factura, concepto, importe, moneda, estado, método y fecha.
 - **US-10 · Consultar saldo**: array de cuentas por moneda; 403 sin empresa.
 - **US-11 · Retirar**: por moneda; 200 y descuento atómico; 400 importe/saldo.

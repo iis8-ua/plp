@@ -63,7 +63,7 @@ const tones: Record<Tone, string> = {
 
 <template>
   <span
-    class="inline-flex h-7 w-fit items-center justify-center rounded-pill px-2 font-medium leading-none"
+    class="inline-flex h-7 w-fit items-center justify-center whitespace-nowrap rounded-pill px-2 font-medium leading-none"
     :class="[tones[config.tone], size === 'md' ? 'text-[14px]' : 'text-[12px]']"
   >
     {{ config.label }}

@@ -1,30 +1,23 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useBalanceStore } from '@/stores/balance.store'
 import { usePaymentsStore } from '@/stores/payments.store'
-import { useRefundsStore } from '@/stores/refunds.store'
-import { useUiStore } from '@/stores/ui.store'
 import AppBreadcrumbs from '@/shared/components/layout/AppBreadcrumbs.vue'
 import BalanceChips from '@/shared/components/data/BalanceChips.vue'
 import Timeline from '@/shared/components/data/Timeline.vue'
 import AppButton from '@/shared/components/ui/AppButton.vue'
 import PageErrorState from '@/shared/components/ui/PageErrorState.vue'
 import StatusBadge from '@/shared/components/ui/StatusBadge.vue'
-import RefundRequestDialog from '@/modules/merchant/payments/components/RefundRequestDialog.vue'
 import { formatCurrency, formatFullDateTime } from '@/shared/utils/format'
 
 const route = useRoute()
 const router = useRouter()
 const payments = usePaymentsStore()
 const balances = useBalanceStore()
-const refunds = useRefundsStore()
-const ui = useUiStore()
 
-const refundOpen = ref(false)
 const paymentId = computed(() => String(route.params.id ?? ''))
 const payment = computed(() => payments.getById(paymentId.value))
-const existingRefund = computed(() => (payment.value ? refunds.forPayment(payment.value.id) : undefined))
 
 const title = computed(() => {
   if (!payment.value) return ''
@@ -34,33 +27,10 @@ const title = computed(() => {
   return payment.value.reason
 })
 
-const canRequest = computed(
-  () => payment.value?.status === 'aceptado' && !existingRefund.value,
-)
-
-const refundHelper = computed(() => {
-  if (existingRefund.value?.status === 'pendiente') return 'Tu solicitud de devolución está pendiente de revisión.'
-  if (payment.value?.status === 'rechazado') return 'Solo se pueden devolver pagos aceptados'
-  if (payment.value?.status === 'pendiente') return 'El pago está pendiente de confirmación'
-  if (payment.value?.status === 'reembolsado') return 'Este pago ya se ha reembolsado por completo'
-  return ''
-})
-
 const history = computed(() => [...(payment.value?.history ?? [])])
 
-async function confirmRefund(reason: string): Promise<void> {
-  if (!payment.value) return
-  try {
-    await refunds.request(payment.value, reason)
-    refundOpen.value = false
-    ui.pushToast('success', 'Solicitud de devolución enviada')
-  } catch (cause) {
-    ui.pushToast('error', cause instanceof Error ? cause.message : 'No se pudo solicitar la devolución.')
-  }
-}
-
 onMounted(async () => {
-  await Promise.all([balances.load(), payments.load(), refunds.load()])
+  await Promise.all([balances.load(), payments.load()])
 })
 </script>
 
@@ -135,30 +105,6 @@ onMounted(async () => {
 
         <div class="space-y-6">
           <section class="rounded-lg border border-line bg-white p-6">
-            <h2 class="text-[18px] font-semibold leading-[1.5] text-ink">Acciones</h2>
-
-            <AppButton
-              v-if="payment.status === 'aceptado'"
-              block
-              class="mt-5"
-              :disabled="!canRequest"
-              @click="refundOpen = true"
-            >
-              {{ existingRefund?.status === 'pendiente' ? 'Devolución solicitada' : 'Solicitar devolución' }}
-            </AppButton>
-
-            <p v-if="refundHelper" class="mt-3 text-[12px] leading-[1.5] text-muted">
-              {{ refundHelper }}
-            </p>
-            <p
-              v-if="payment.status === 'aceptado'"
-              class="mt-3 text-[12px] leading-[1.5] text-muted"
-            >
-              La devolución siempre es por el importe total
-            </p>
-          </section>
-
-          <section class="rounded-lg border border-line bg-white p-6">
             <h2 class="text-[18px] font-semibold leading-[1.5] text-ink">Historial del pago</h2>
             <div class="mt-5">
               <Timeline :entries="history" show-seconds />
@@ -167,13 +113,6 @@ onMounted(async () => {
         </div>
       </div>
 
-      <RefundRequestDialog
-        :open="refundOpen"
-        :payment="payment"
-        :loading="refunds.saving"
-        @confirm="confirmRefund"
-        @cancel="refundOpen = false"
-      />
     </template>
   </div>
 </template>

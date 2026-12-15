@@ -67,12 +67,8 @@ function menuItems(row: Ticket): Array<{ key: string; label: string; tone: 'prim
   if (auth.role === 'admin') {
     items.push({ key: 'assign', label: 'Asignar', tone: 'primary' })
   }
-  if (row.assignee && (auth.role === 'admin' || row.assignee.id === auth.user?.id)) {
-    items.push({
-      key: 'unassign',
-      label: auth.role === 'admin' ? 'Desasignar' : 'Desasignarme',
-      tone: 'primary',
-    })
+  if (row.assignee && auth.role === 'admin') {
+    items.push({ key: 'unassign', label: 'Desasignar', tone: 'primary' })
   }
   items.push({ key: 'delete', label: 'Eliminar', tone: 'danger' })
   return items

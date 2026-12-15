@@ -35,6 +35,20 @@ class ApiTests(APITestCase):
     def login(self, user):
         self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.tokens[user]}')
 
+    def assertNoCardData(self, payload):
+        sensitive = (
+            'card_number',
+            'card_token',
+            'cvv',
+            'expiry',
+            'payment_data',
+            'ultimos4',
+            'caducidad',
+            'iban',
+        )
+        for field in sensitive:
+            self.assertNotIn(field, payload)
+
     # ------------------------------------------------------------------ Auth
 
     def test_login(self):
@@ -152,6 +166,7 @@ class ApiTests(APITestCase):
         self.assertEqual(first['reason'], 'Pago correcto')
         self.assertEqual(len(first['history']), 1)
         self.assertEqual(first['history'][0]['status'], 'approved')
+        self.assertNoCardData(first)
 
         self.login('admin')
         self.assertEqual(self.client.get('/payments').status_code, 403)
@@ -171,10 +186,8 @@ class ApiTests(APITestCase):
             {
                 'total_amount': 12.5,
                 'payment_method': 'card',
-                'products': [
-                    {'product_id': 'P-1', 'name': 'Café', 'quantity': 1, 'unit_price': 12.5}
-                ],
-                'payment_data': {'card_number': '4111111111111111', 'holder': 'Ana Pérez'},
+                'invoice': 'LH-F2026-2001',
+                'payment_data': {'card_token': 'tok_4111111111111111', 'holder': 'Ana Pérez'},
             },
             format='json',
         )
@@ -184,12 +197,15 @@ class ApiTests(APITestCase):
         self.assertEqual(response.data['currency'], 'EUR')
         self.assertEqual(response.data['balance'], 1262.5)
         self.assertNotIn('commission', response.data)
+        self.assertNoCardData(response.data)
         self.assertEqual(Transaccion.objects.count(), before + 1)
 
         tx = Transaccion.objects.get(id=response.data['transaction_id'])
         self.assertEqual(tx.estado, Transaccion.Estado.APROBADA)
         self.assertEqual(tx.comision, Decimal('0.00'))
         self.assertEqual(tx.motivo, 'Pago correcto')
+        self.assertEqual(tx.num_factura, 'LH-F2026-2001')
+        self.assertEqual(tx.concepto, 'LH-F2026-2001')
         self.assertEqual(
             [event.estado for event in tx.historial.all()],
             [Transaccion.Estado.PENDIENTE, Transaccion.Estado.APROBADA],
@@ -200,6 +216,63 @@ class ApiTests(APITestCase):
         )
         self.assertEqual(saldo.saldo, Decimal('1262.50'))
 
+    def test_pay_rejects_raw_card_data(self):
+        self.login('comercio')
+        before = Transaccion.objects.count()
+        response = self.client.post(
+            '/pay',
+            {
+                'total_amount': 10,
+                'payment_method': 'card',
+                'invoice': 'LH-F2026-2002',
+                'payment_data': {
+                    'card_number': '4111111111111111',
+                    'expiry': '12/28',
+                    'cvv': '123',
+                },
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(Transaccion.objects.count(), before)
+
+    def test_pay_rejects_product_details(self):
+        self.login('comercio')
+        before = Transaccion.objects.count()
+        response = self.client.post(
+            '/pay',
+            {
+                'total_amount': 10,
+                'payment_method': 'card',
+                'invoice': 'LH-F2026-2006',
+                'products': [
+                    {'product_id': 'P-1', 'name': 'Café', 'quantity': 1, 'unit_price': 10}
+                ],
+                'payment_data': {'card_token': 'tok_4111111111111111'},
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('products', response.data['message'])
+        self.assertEqual(Transaccion.objects.count(), before)
+
+    def test_pay_rejects_duplicate_invoice(self):
+        self.login('comercio')
+        before = Transaccion.objects.count()
+        response = self.client.post(
+            '/pay',
+            {
+                'total_amount': 10,
+                'payment_method': 'card',
+                'invoice': 'LH-F2026-1048',
+                'payment_data': {'card_token': 'tok_4111111111111111'},
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data['code'], 'INVOICE_ALREADY_EXISTS')
+        self.assertEqual(Transaccion.objects.count(), before)
+
     def test_pay_in_usd_credits_usd_balance(self):
         self.login('comercio')
 
@@ -209,10 +282,8 @@ class ApiTests(APITestCase):
                 'total_amount': 50,
                 'currency': 'USD',
                 'payment_method': 'card',
-                'products': [
-                    {'product_id': 'P-2', 'name': 'Libro', 'quantity': 1, 'unit_price': 50}
-                ],
-                'payment_data': {'card_number': '4111111111111111', 'holder': 'Ana Pérez'},
+                'invoice': 'LH-F2026-2003',
+                'payment_data': {'card_token': 'tok_4111111111111111', 'holder': 'Ana Pérez'},
             },
             format='json',
         )
@@ -243,10 +314,8 @@ class ApiTests(APITestCase):
                 'total_amount': 10,
                 'currency': 'CHF',
                 'payment_method': 'card',
-                'products': [
-                    {'product_id': 'P-1', 'name': 'Café', 'quantity': 1, 'unit_price': 10}
-                ],
-                'payment_data': {'card_number': '4111111111111111'},
+                'invoice': 'LH-F2026-2004',
+                'payment_data': {'card_token': 'tok_4111111111111111'},
             },
             format='json',
         )
@@ -261,10 +330,8 @@ class ApiTests(APITestCase):
             {
                 'total_amount': 20,
                 'payment_method': 'card',
-                'products': [
-                    {'product_id': 'P-1', 'name': 'Libro', 'quantity': 1, 'unit_price': 20}
-                ],
-                'payment_data': {'card_number': '4242 4242 4242 4242'},
+                'invoice': 'LH-F2026-2005',
+                'payment_data': {'card_token': 'tok_4242424242424242'},
             },
             format='json',
         )
@@ -291,10 +358,8 @@ class ApiTests(APITestCase):
             {
                 'total_amount': 20,
                 'payment_method': 'card',
-                'products': [
-                    {'product_id': 'P-1', 'name': 'Libro', 'quantity': 1, 'unit_price': 20}
-                ],
-                'payment_data': {'card_number': '4000000000000002'},
+                'invoice': 'LH-F2026-2007',
+                'payment_data': {'card_token': 'tok_4000000000000002'},
             },
             format='json',
         )
@@ -507,7 +572,9 @@ class ApiTests(APITestCase):
             format='json',
         )
         self.assertEqual(updated.status_code, 200)
+        self.assertEqual(len(updated.data['messages']), 2)
         self.assertEqual(updated.data['messages'][-1]['role'], 'comercio')
+        self.assertEqual(updated.data['messages'][-1]['message'], '¿Alguna novedad?')
 
         # El comercio no puede escribir en tickets de otra empresa.
         self.assertEqual(
@@ -525,6 +592,9 @@ class ApiTests(APITestCase):
         )
 
         self.login('tpv01')
+        ticket = Ticket.objects.get(numero=1086)
+        initial_messages = ticket.mensajes.count()
+        initial_history = ticket.historial.count()
         updated = self.client.put(
             '/ticket/update?id=1086',
             {'status': 'closed', 'reply': 'Incidencia resuelta.'},
@@ -532,7 +602,11 @@ class ApiTests(APITestCase):
         )
         self.assertEqual(updated.status_code, 200)
         self.assertEqual(updated.data['status'], 'closed')
+        self.assertEqual(len(updated.data['messages']), initial_messages + 1)
         self.assertEqual(updated.data['messages'][-1]['role'], 'tecnico')
+        self.assertEqual(updated.data['messages'][-1]['message'], 'Incidencia resuelta.')
+        self.assertEqual(len(updated.data['history']), initial_history + 1)
+        self.assertEqual(updated.data['history'][-1]['title'], 'Respuesta añadida')
 
         self.assertEqual(self.client.delete('/ticket/delete?id=1076').status_code, 200)
         self.assertEqual(self.client.delete('/ticket/delete?id=1076').status_code, 404)

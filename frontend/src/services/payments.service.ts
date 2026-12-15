@@ -2,10 +2,6 @@ import type { Currency, Payment, PaymentHistoryEntry, PaymentStatus } from '@/ty
 import { request } from '@/services/http'
 import { normalizeApiDate } from '@/shared/utils/format'
 
-interface ApiProduct {
-  name?: string
-}
-
 interface ApiPaymentHistory {
   id: string
   status: string
@@ -24,7 +20,6 @@ interface ApiPayment {
   status: string
   reason?: string
   concept?: string
-  products?: ApiProduct[]
   history?: ApiPaymentHistory[]
   created_at?: string
 }
@@ -55,11 +50,7 @@ const STATUS_TITLES: Record<PaymentStatus, string> = {
 }
 
 function conceptFor(payment: ApiPayment): string {
-  if (payment.concept?.trim()) return payment.concept.trim()
-  const products = (payment.products ?? [])
-    .map((product) => product.name)
-    .filter((name): name is string => Boolean(name))
-  return products.length > 0 ? products.join(', ') : `Pago ${payment.transaction_id}`
+  return payment.concept?.trim() || `Pago ${payment.transaction_id}`
 }
 
 function historyFor(

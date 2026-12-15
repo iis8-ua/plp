@@ -102,16 +102,6 @@ async function confirmAssign(technicianId: string): Promise<void> {
   }
 }
 
-async function unassignSelf(): Promise<void> {
-  if (!ticket.value) return
-  try {
-    await store.unassign(ticket.value.id)
-    ui.pushToast('success', 'Ya no tienes este ticket asignado')
-  } catch (cause) {
-    ui.pushToast('error', cause instanceof Error ? cause.message : 'No se pudo desasignar el ticket.')
-  }
-}
-
 async function confirmDelete(): Promise<void> {
   if (!ticket.value) return
   try {
@@ -169,7 +159,7 @@ onMounted(async () => {
         <section class="rounded-lg border border-line bg-white p-6">
           <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <h2 class="text-[22px] font-semibold leading-[1.5] text-ink">{{ ticket.subject }}</h2>
-            <StatusBadge kind="ticket" :status="ticket.status" />
+            <StatusBadge kind="ticket" :status="status" />
           </div>
 
           <div class="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2">
@@ -242,20 +232,12 @@ onMounted(async () => {
             >
               Asígnamelo
             </AppButton>
-            <div v-else-if="assignedToMe" class="flex flex-col items-end gap-2">
-              <span
-                class="inline-flex h-9 items-center rounded-md bg-success-bg px-3 text-[12px] font-semibold text-success-text"
-              >
-                Asignado a ti
-              </span>
-              <button
-                type="button"
-                class="text-[12px] font-semibold text-brand-700 hover:underline"
-                @click="unassignSelf"
-              >
-                Desasignarme
-              </button>
-            </div>
+            <span
+              v-else-if="assignedToMe"
+              class="inline-flex h-9 items-center rounded-md bg-success-bg px-3 text-[12px] font-semibold text-success-text"
+            >
+              Asignado a ti
+            </span>
           </div>
 
           <div class="mt-5 space-y-3">
