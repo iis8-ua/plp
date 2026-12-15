@@ -264,7 +264,7 @@ class ApiTests(APITestCase):
                 'products': [
                     {'product_id': 'P-1', 'name': 'Libro', 'quantity': 1, 'unit_price': 20}
                 ],
-                'payment_data': {'card_number': '4000000000000002'},
+                'payment_data': {'card_number': '4242 4242 4242 4242'},
             },
             format='json',
         )
@@ -282,6 +282,32 @@ class ApiTests(APITestCase):
             empresa__nombre='Librería Horizonte', moneda_id='EUR'
         )
         self.assertEqual(saldo.saldo, Decimal('1250.00'))
+
+    def test_pay_card_ending_in_0002_is_approved(self):
+        self.login('comercio')
+
+        response = self.client.post(
+            '/pay',
+            {
+                'total_amount': 20,
+                'payment_method': 'card',
+                'products': [
+                    {'product_id': 'P-1', 'name': 'Libro', 'quantity': 1, 'unit_price': 20}
+                ],
+                'payment_data': {'card_number': '4000000000000002'},
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['status'], 'approved')
+
+        tx = Transaccion.objects.get(id=response.data['transaction_id'])
+        self.assertEqual(tx.estado, Transaccion.Estado.APROBADA)
+
+        saldo = SaldoEmpresa.objects.get(
+            empresa__nombre='Librería Horizonte', moneda_id='EUR'
+        )
+        self.assertEqual(saldo.saldo, Decimal('1270.00'))
 
     # ---------------------------------------------------------- Devoluciones
 

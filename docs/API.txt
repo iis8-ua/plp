@@ -59,7 +59,7 @@ Body: {
 = 200: { transaction_id, status: "approved", authorized_amount, currency, balance }
 = 400: cuerpo mal formado o moneda no admitida
 = 403: usuario sin empresa
-= 422: pago rechazado (tarjeta terminada en 0002); no se abona al saldo
+= 422: pago rechazado (tarjeta 4242 4242 4242 4242); no se abona al saldo
 
 Notas:
 - El pago se crea en PENDIENTE, se procesa y termina en APROBADA o RECHAZADA.

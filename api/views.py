@@ -223,11 +223,12 @@ def pay(request):
     payment_data = data.get('payment_data', {})
     holder = payment_data.get('holder') or 'Cliente'
     card_number = payment_data.get('card_number') or ''
+    card_digits = ''.join(ch for ch in card_number if ch.isdigit())
 
     with transaction.atomic():
         info = InformacionPago.objects.create(metodo=metodo, titular=holder)
         if method_name == 'Tarjeta':
-            digits = card_number[-4:] or '0000'
+            digits = card_digits[-4:] or '0000'
             Tarjeta.objects.create(
                 informacion=info,
                 marca='VISA',
@@ -262,7 +263,7 @@ def pay(request):
             motivo='Pago iniciado',
         )
 
-        rejected = card_number.endswith('0002')
+        rejected = method_name == 'Tarjeta' and card_digits == '4242424242424242'
         if rejected:
             tx.estado = Transaccion.Estado.RECHAZADA
             tx.motivo = 'Tarjeta no aceptada'

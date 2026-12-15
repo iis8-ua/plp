@@ -104,7 +104,7 @@ Los roles se guardan en `pagos.PerfilUsuario`. Las rutas de administrador (`/com
 | Cualquier ruta protegida | 401 | Token ausente, inválido o caducado |
 | `/balance`, `/payments`, `/refunds` | 403 | Usuario sin empresa (admin/técnico) |
 | `/withdraw` | 400 | Importe no válido, moneda sin saldo o saldo insuficiente |
-| `/pay` | 422 | Pago rechazado (tarjeta terminada en `0002`) |
+| `/pay` | 422 | Pago rechazado (tarjeta `4242 4242 4242 4242`) |
 | `/refunds/request` | 404 | Transacción inexistente o de otra empresa |
 | `/refunds/request` | 400 | El pago no está aprobado (`PAYMENT_NOT_REFUNDABLE`) |
 | `/refunds/request` | 409 | Ya hay una devolución pendiente |

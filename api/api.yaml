@@ -212,7 +212,7 @@ paths:
         "403":
           $ref: "#/components/responses/CompanyRequired"
         "422":
-          description: El pago ha sido rechazado y no se abona al saldo.
+          description: El pago ha sido rechazado (tarjeta 4242 4242 4242 4242) y no se abona al saldo.
           content:
             application/json:
               schema:
@@ -1234,6 +1234,7 @@ components:
       properties:
         card_number:
           type: string
+          description: Número de tarjeta de prueba. La tarjeta 4242 4242 4242 4242 provoca el rechazo.
           example: "4111111111111111"
         expiry:
           type: string
