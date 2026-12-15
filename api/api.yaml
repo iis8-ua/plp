@@ -214,7 +214,7 @@ paths:
         "403":
           $ref: "#/components/responses/CompanyRequired"
         "422":
-          description: El pago ha sido rechazado y no se abona al saldo.
+          description: El pago ha sido rechazado (card_token de la tarjeta 4242 4242 4242 4242) y no se abona al saldo.
           content:
             application/json:
               schema:
@@ -1214,7 +1214,7 @@ components:
       properties:
         card_token:
           type: string
-          description: Token de tarjeta generado por el proveedor de pagos.
+          description: Token de tarjeta generado por el proveedor de pagos. El token de la tarjeta 4242 4242 4242 4242 (por ejemplo, tok_4242424242424242) provoca el rechazo.
           example: tok_8f14e45fceea167a
         holder:
           type: string

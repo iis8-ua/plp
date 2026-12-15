@@ -277,7 +277,7 @@ def pay(request):
             motivo='Pago iniciado',
         )
 
-        rejected = card_token.endswith('0002')
+        rejected = method_name == 'Tarjeta' and card_token.endswith('4242424242424242')
         if rejected:
             tx.estado = Transaccion.Estado.RECHAZADA
             tx.motivo = 'Tarjeta no aceptada'
