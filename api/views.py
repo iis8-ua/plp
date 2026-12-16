@@ -223,7 +223,9 @@ def pay(request):
     company = company_for(request.user)
     invoice = data['invoice']
 
-    if Transaccion.objects.filter(receptor=company, num_factura=invoice).exists():
+    existing = Transaccion.objects.filter(receptor=company, num_factura=invoice).first()
+    if existing is not None:
+        request.plp_transaction_id = str(existing.id)
         return error_response(
             'INVOICE_ALREADY_EXISTS',
             'Ya existe un pago con esa factura para la empresa.',
@@ -306,6 +308,8 @@ def pay(request):
                 motivo='Pago correcto',
             )
 
+    request.plp_transaction_id = str(tx.id)
+
     if rejected:
         return error_response(
             'PAYMENT_REJECTED', 'El pago ha sido rechazado.', status.HTTP_422_UNPROCESSABLE_ENTITY
@@ -350,6 +354,8 @@ def refund_request(request):
             'La transacción indicada no existe o su identificador no es válido.',
             status.HTTP_404_NOT_FOUND,
         )
+
+    request.plp_transaction_id = str(transaction_obj.id)
 
     if transaction_obj.estado != Transaccion.Estado.APROBADA:
         return error_response(
@@ -405,6 +411,7 @@ def refund_accept(request):
             'La devolución indicada no existe o no pertenece a tu empresa.',
             status.HTTP_404_NOT_FOUND,
         )
+    request.plp_transaction_id = str(refund.transaccion_id)
     if refund.estado != Reembolso.Estado.PENDIENTE:
         return error_response(
             'REFUND_NOT_PENDING', 'La devolución ya está resuelta.', status.HTTP_400_BAD_REQUEST
@@ -459,6 +466,7 @@ def refund_reject(request):
             'La devolución indicada no existe o no pertenece a tu empresa.',
             status.HTTP_404_NOT_FOUND,
         )
+    request.plp_transaction_id = str(refund.transaccion_id)
     if refund.estado != Reembolso.Estado.PENDIENTE:
         return error_response(
             'REFUND_NOT_PENDING', 'La devolución ya está resuelta.', status.HTTP_400_BAD_REQUEST
