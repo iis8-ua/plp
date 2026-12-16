@@ -48,6 +48,25 @@ El contenedor ejecuta `migrate` y `seed_demo` antes de arrancar gunicorn.
 Sin `DB_ENGINE=mysql` (por ejemplo en CI o en local) Django usa SQLite. En los contenedores se
 activa MySQL con las variables `MYSQL_*`.
 
+## Logs de auditoría
+
+Cada petición a la API se registra como una línea JSON en el archivo indicado por
+`PLP_LOG_FILE`:
+
+- En Docker: `/var/log/plp/api.log`, persistido en el volumen `backend_logs`.
+- En local/CI: `backend/logs/api.log` por defecto.
+
+Cada entrada incluye método, ruta, host e IP de destino, estado HTTP, código de error y
+`transaction_id` si la petición está asociada a una transacción. No se registran contraseñas,
+tokens, cuerpos de petición ni datos de tarjeta.
+
+El archivo rota al alcanzar `PLP_LOG_MAX_BYTES` (5 MB por defecto) y conserva
+`PLP_LOG_BACKUP_COUNT` copias (5 por defecto). En Docker se puede consultar con:
+
+```bash
+docker compose exec backend tail -f /var/log/plp/api.log
+```
+
 ## Autenticación
 
 `POST /login?user=<usuario>` con el body `{"password": "<contraseña>"}` devuelve un token de DRF
