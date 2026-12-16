@@ -76,6 +76,12 @@ def error_response(code, message, http_status):
     return Response({'code': code, 'message': message}, status=http_status)
 
 
+def set_audit_transaction(request, transaction_id):
+    value = str(transaction_id)
+    django_request = getattr(request, '_request', request)
+    django_request.plp_transaction_id = value
+
+
 def parse_uuid(value):
     try:
         return uuid.UUID(str(value))
@@ -225,7 +231,7 @@ def pay(request):
 
     existing = Transaccion.objects.filter(receptor=company, num_factura=invoice).first()
     if existing is not None:
-        request.plp_transaction_id = str(existing.id)
+        set_audit_transaction(request, existing.id)
         return error_response(
             'INVOICE_ALREADY_EXISTS',
             'Ya existe un pago con esa factura para la empresa.',
@@ -308,7 +314,7 @@ def pay(request):
                 motivo='Pago correcto',
             )
 
-    request.plp_transaction_id = str(tx.id)
+    set_audit_transaction(request, tx.id)
 
     if rejected:
         return error_response(
@@ -355,7 +361,7 @@ def refund_request(request):
             status.HTTP_404_NOT_FOUND,
         )
 
-    request.plp_transaction_id = str(transaction_obj.id)
+    set_audit_transaction(request, transaction_obj.id)
 
     if transaction_obj.estado != Transaccion.Estado.APROBADA:
         return error_response(
@@ -411,7 +417,7 @@ def refund_accept(request):
             'La devolución indicada no existe o no pertenece a tu empresa.',
             status.HTTP_404_NOT_FOUND,
         )
-    request.plp_transaction_id = str(refund.transaccion_id)
+    set_audit_transaction(request, refund.transaccion_id)
     if refund.estado != Reembolso.Estado.PENDIENTE:
         return error_response(
             'REFUND_NOT_PENDING', 'La devolución ya está resuelta.', status.HTTP_400_BAD_REQUEST
@@ -466,7 +472,7 @@ def refund_reject(request):
             'La devolución indicada no existe o no pertenece a tu empresa.',
             status.HTTP_404_NOT_FOUND,
         )
-    request.plp_transaction_id = str(refund.transaccion_id)
+    set_audit_transaction(request, refund.transaccion_id)
     if refund.estado != Reembolso.Estado.PENDIENTE:
         return error_response(
             'REFUND_NOT_PENDING', 'La devolución ya está resuelta.', status.HTTP_400_BAD_REQUEST
