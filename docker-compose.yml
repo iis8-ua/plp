@@ -30,6 +30,11 @@ services:
       MYSQL_DATABASE: ${MYSQL_DATABASE:-tpv}
       MYSQL_USER: ${MYSQL_USER:-tpv}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:-tpvpass}
+      PLP_LOG_FILE: /var/log/plp/api.log
+      PLP_LOG_MAX_BYTES: '5242880'
+      PLP_LOG_BACKUP_COUNT: '5'
+    volumes:
+      - backend_logs:/var/log/plp
     command: >
       sh -c "python manage.py migrate --noinput &&
              python manage.py seed_demo &&
@@ -48,3 +53,4 @@ services:
 
 volumes:
   mysql_data:
+  backend_logs:
