@@ -26,6 +26,8 @@ REPO_DIR = BASE_DIR.parent
 if str(REPO_DIR) not in sys.path:
     sys.path.insert(0, str(REPO_DIR))
 
+from api.audit import build_logging_config
+
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
@@ -57,6 +59,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'api.middleware.RequestAuditMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -159,6 +162,19 @@ MAILERS = {
 
 # Las rutas de la spec no llevan barra final: evitamos redirecciones 301/308.
 APPEND_SLASH = False
+
+
+# Log de auditoría: un JSON por línea en un archivo rotativo.
+LOG_FILE = Path(os.environ.get('PLP_LOG_FILE', str(BASE_DIR / 'logs' / 'api.log')))
+LOG_MAX_BYTES = int(os.environ.get('PLP_LOG_MAX_BYTES', 5 * 1024 * 1024))
+LOG_BACKUP_COUNT = int(os.environ.get('PLP_LOG_BACKUP_COUNT', 5))
+
+try:
+    LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+except OSError:
+    pass
+
+LOGGING = build_logging_config(LOG_FILE, LOG_MAX_BYTES, LOG_BACKUP_COUNT)
 
 
 # Autenticación por token de DRF enviado como `Authorization: Bearer <token>`.
