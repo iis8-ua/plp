@@ -387,6 +387,8 @@ class ApiTests(APITestCase):
         self.assertEqual(first['client'], 'Lucía García')
         self.assertEqual(first['currency'], 'EUR')
         self.assertEqual(first['status'], 'pending')
+        self.assertEqual(first['amount'], 42.5)
+        self.assertEqual(first['payment_amount'], 42.5)
 
     def test_refund_request_creates_and_prevents_duplicates(self):
         self.login('comercio')
@@ -409,6 +411,116 @@ class ApiTests(APITestCase):
         response = self.client.post(f'/refunds/request?transaction_id={rejected.id}')
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.data['code'], 'PAYMENT_NOT_REFUNDABLE')
+
+    def test_refund_request_accepts_optional_partial_amount(self):
+        self.login('comercio')
+        tx = Transaccion.objects.get(referencia='P-1046')
+
+        response = self.client.post(
+            f'/refunds/request?transaction_id={tx.id}&amount=40.00&reason=Cambio%20de%20fechas'
+        )
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.data['amount'], 40.0)
+        self.assertEqual(response.data['remaining_amount'], 80.0)
+
+        refund = Reembolso.objects.get(pk=response.data['request_id'])
+        self.assertEqual(refund.cantidad, Decimal('40.00'))
+        self.assertEqual(refund.estado, Reembolso.Estado.PENDIENTE)
+        self.assertEqual(refund.motivo, 'Cambio de fechas')
+
+        payment = next(
+            item for item in self.client.get('/payments').data
+            if item['transaction_id'] == str(tx.id)
+        )
+        self.assertEqual(payment['refunded_amount'], 0.0)
+        self.assertEqual(payment['remaining_amount'], 120.0)
+
+    def test_refund_request_validates_partial_amount(self):
+        self.login('comercio')
+        tx = Transaccion.objects.get(referencia='P-1041')
+
+        for amount in ('0', '-5', '10.001', 'abc'):
+            response = self.client.post(
+                f'/refunds/request?transaction_id={tx.id}&amount={amount}'
+            )
+            self.assertEqual(response.status_code, 400, amount)
+            self.assertEqual(response.data['code'], 'VALIDATION_ERROR')
+
+        too_much = self.client.post(
+            f'/refunds/request?transaction_id={tx.id}&amount=75.01'
+        )
+        self.assertEqual(too_much.status_code, 400)
+        self.assertEqual(too_much.data['code'], 'REFUND_AMOUNT_EXCEEDS_REMAINING')
+        self.assertFalse(Reembolso.objects.filter(transaccion=tx).exists())
+
+    def test_partial_refunds_accumulate_until_payment_is_refunded(self):
+        self.login('comercio')
+        tx = Transaccion.objects.get(referencia='P-1046')
+
+        first = self.client.post(f'/refunds/request?transaction_id={tx.id}&amount=40.00')
+        self.assertEqual(first.status_code, 202)
+        accepted = self.client.post(f"/refunds/accept?id={first.data['request_id']}")
+        self.assertEqual(accepted.status_code, 200)
+        self.assertEqual(accepted.data['balance'], 380.0)
+
+        tx.refresh_from_db()
+        self.assertEqual(tx.estado, Transaccion.Estado.APROBADA)
+        event = tx.historial.last()
+        self.assertEqual(event.estado, Transaccion.Estado.APROBADA)
+        self.assertEqual(event.motivo, 'Devolución parcial aceptada de 40.00 USD')
+
+        payment = next(
+            item for item in self.client.get('/payments').data
+            if item['transaction_id'] == str(tx.id)
+        )
+        self.assertEqual(payment['status'], 'approved')
+        self.assertEqual(payment['refunded_amount'], 40.0)
+        self.assertEqual(payment['remaining_amount'], 80.0)
+
+        too_much = self.client.post(
+            f'/refunds/request?transaction_id={tx.id}&amount=80.01'
+        )
+        self.assertEqual(too_much.status_code, 400)
+        self.assertEqual(too_much.data['code'], 'REFUND_AMOUNT_EXCEEDS_REMAINING')
+
+        second = self.client.post(f'/refunds/request?transaction_id={tx.id}')
+        self.assertEqual(second.status_code, 202)
+        self.assertEqual(second.data['amount'], 80.0)
+        self.assertEqual(second.data['remaining_amount'], 0.0)
+
+        final = self.client.post(f"/refunds/accept?id={second.data['request_id']}")
+        self.assertEqual(final.status_code, 200)
+        self.assertEqual(final.data['balance'], 300.0)
+
+        tx.refresh_from_db()
+        self.assertEqual(tx.estado, Transaccion.Estado.REEMBOLSADA)
+        self.assertEqual(tx.motivo, 'Devolución aceptada')
+        self.assertEqual(tx.historial.last().estado, Transaccion.Estado.REEMBOLSADA)
+
+        payment = next(
+            item for item in self.client.get('/payments').data
+            if item['transaction_id'] == str(tx.id)
+        )
+        self.assertEqual(payment['status'], 'refunded')
+        self.assertEqual(payment['refunded_amount'], 120.0)
+        self.assertEqual(payment['remaining_amount'], 0.0)
+
+    def test_rejected_refund_keeps_amount_available(self):
+        self.login('comercio')
+        tx = Transaccion.objects.get(referencia='P-1043')
+        pending = Reembolso.objects.get(
+            transaccion=tx, estado=Reembolso.Estado.PENDIENTE
+        )
+
+        rejected = self.client.post(f'/refunds/reject?id={pending.id}')
+        self.assertEqual(rejected.status_code, 200)
+
+        retry = self.client.post(
+            f'/refunds/request?transaction_id={tx.id}&amount=10.00'
+        )
+        self.assertEqual(retry.status_code, 202)
+        self.assertEqual(retry.data['amount'], 10.0)
+        self.assertEqual(retry.data['remaining_amount'], 18.9)
 
     def test_refund_accept_discounts_balance(self):
         self.login('comercio')
