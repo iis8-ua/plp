@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from django.contrib.auth import authenticate, get_user_model
 from django.db import transaction
-from django.db.models import Max
+from django.db.models import Max, Q, Sum
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.authtoken.models import Token
@@ -39,6 +39,7 @@ from .serializers import (
     PasswordChangeRequestSerializer,
     PaymentRequestSerializer,
     ProfileUpdateRequestSerializer,
+    RefundRequestQuerySerializer,
     TechnicianCreateRequestSerializer,
     TicketAssignRequestSerializer,
     TicketCreateRequestSerializer,
@@ -343,54 +344,88 @@ def refund_queryset(company):
     )
 
 
-@documented(202, 404, 409)
+def refunded_amount_for(transaction_obj):
+    """Suma de las devoluciones ya aceptadas sobre una transacción."""
+    total = Reembolso.objects.filter(
+        transaccion=transaction_obj, estado=Reembolso.Estado.ACEPTADO
+    ).aggregate(total=Sum('cantidad'))['total']
+    return total or Decimal('0.00')
+
+
+@documented(202, 400, 404, 409)
 @api_view(['POST'])
 @permission_classes([HasCompany])
 def refund_request(request):
     company = company_for(request.user)
     transaction_id = parse_uuid(request.query_params.get('transaction_id'))
-    transaction_obj = (
-        Transaccion.objects.filter(id=transaction_id, receptor=company).first()
-        if transaction_id
-        else None
-    )
-    if transaction_obj is None:
-        return error_response(
-            'TRANSACTION_NOT_FOUND',
-            'La transacción indicada no existe o su identificador no es válido.',
-            status.HTTP_404_NOT_FOUND,
+
+    with transaction.atomic():
+        transaction_obj = (
+            Transaccion.objects.select_for_update()
+            .filter(id=transaction_id, receptor=company)
+            .first()
+            if transaction_id
+            else None
         )
+        if transaction_obj is None:
+            return error_response(
+                'TRANSACTION_NOT_FOUND',
+                'La transacción indicada no existe o su identificador no es válido.',
+                status.HTTP_404_NOT_FOUND,
+            )
 
-    set_audit_transaction(request, transaction_obj.id)
+        set_audit_transaction(request, transaction_obj.id)
 
-    if transaction_obj.estado != Transaccion.Estado.APROBADA:
-        return error_response(
-            'PAYMENT_NOT_REFUNDABLE',
-            'Solo se pueden devolver pagos aprobados.',
-            status.HTTP_400_BAD_REQUEST,
+        if transaction_obj.estado != Transaccion.Estado.APROBADA:
+            return error_response(
+                'PAYMENT_NOT_REFUNDABLE',
+                'Solo se pueden devolver pagos aprobados.',
+                status.HTTP_400_BAD_REQUEST,
+            )
+
+        if Reembolso.objects.filter(
+            transaccion=transaction_obj, estado=Reembolso.Estado.PENDIENTE
+        ).exists():
+            return error_response(
+                'REFUND_ALREADY_PENDING',
+                'Ya existe una devolución pendiente para esa transacción.',
+                status.HTTP_409_CONFLICT,
+            )
+
+        serializer = RefundRequestQuerySerializer(data=request.query_params)
+        serializer.is_valid(raise_exception=True)
+        requested_amount = serializer.validated_data.get('amount')
+
+        remaining = transaction_obj.cantidad - refunded_amount_for(transaction_obj)
+        if remaining <= 0:
+            return error_response(
+                'PAYMENT_NOT_REFUNDABLE',
+                'No queda importe devolvible para este pago.',
+                status.HTTP_400_BAD_REQUEST,
+            )
+        amount = requested_amount if requested_amount is not None else remaining
+        if amount > remaining:
+            return error_response(
+                'REFUND_AMOUNT_EXCEEDS_REMAINING',
+                'El importe solicitado supera el restante devolvible '
+                f'({remaining:.2f} {transaction_obj.moneda_id}).',
+                status.HTTP_400_BAD_REQUEST,
+            )
+
+        reason = request.query_params.get('reason', '').strip()[:255]
+        refund = Reembolso.objects.create(
+            transaccion=transaction_obj,
+            cantidad=amount,
+            motivo=reason or None,
         )
-
-    if Reembolso.objects.filter(
-        transaccion=transaction_obj, estado=Reembolso.Estado.PENDIENTE
-    ).exists():
-        return error_response(
-            'REFUND_ALREADY_PENDING',
-            'Ya existe una devolución pendiente para esa transacción.',
-            status.HTTP_409_CONFLICT,
-        )
-
-    reason = request.query_params.get('reason', '').strip()[:255]
-    refund = Reembolso.objects.create(
-        transaccion=transaction_obj,
-        cantidad=transaction_obj.cantidad,
-        motivo=reason or None,
-    )
 
     return Response(
         {
             'request_id': str(refund.id),
             'transaction_id': str(transaction_obj.id),
             'status': 'pending',
+            'amount': float(refund.cantidad),
+            'remaining_amount': float(remaining - amount),
         },
         status=status.HTTP_202_ACCEPTED,
     )
@@ -410,21 +445,32 @@ def pending_refund_for_company(refund_id, company):
 def refund_accept(request):
     company = company_for(request.user)
     refund_id = parse_uuid(request.query_params.get('id'))
-    refund = pending_refund_for_company(refund_id, company) if refund_id else None
-    if refund is None:
-        return error_response(
-            'REFUND_NOT_FOUND',
-            'La devolución indicada no existe o no pertenece a tu empresa.',
-            status.HTTP_404_NOT_FOUND,
-        )
-    set_audit_transaction(request, refund.transaccion_id)
-    if refund.estado != Reembolso.Estado.PENDIENTE:
-        return error_response(
-            'REFUND_NOT_PENDING', 'La devolución ya está resuelta.', status.HTTP_400_BAD_REQUEST
-        )
 
-    currency = refund.transaccion.moneda_id
     with transaction.atomic():
+        refund = (
+            Reembolso.objects.select_for_update()
+            .select_related('transaccion__moneda')
+            .filter(id=refund_id, transaccion__receptor=company)
+            .first()
+            if refund_id
+            else None
+        )
+        if refund is None:
+            return error_response(
+                'REFUND_NOT_FOUND',
+                'La devolución indicada no existe o no pertenece a tu empresa.',
+                status.HTTP_404_NOT_FOUND,
+            )
+        set_audit_transaction(request, refund.transaccion_id)
+        if refund.estado != Reembolso.Estado.PENDIENTE:
+            return error_response(
+                'REFUND_NOT_PENDING', 'La devolución ya está resuelta.', status.HTTP_400_BAD_REQUEST
+            )
+
+        currency = refund.transaccion.moneda_id
+        transaction_obj = Transaccion.objects.select_for_update().get(
+            pk=refund.transaccion_id
+        )
         saldo = (
             SaldoEmpresa.objects.select_for_update()
             .filter(empresa=company, moneda_id=currency)
@@ -442,8 +488,7 @@ def refund_accept(request):
         refund.estado = Reembolso.Estado.ACEPTADO
         refund.save(update_fields=['estado'])
 
-        transaction_obj = refund.transaccion
-        if refund.cantidad >= transaction_obj.cantidad:
+        if refunded_amount_for(transaction_obj) >= transaction_obj.cantidad:
             transaction_obj.estado = Transaccion.Estado.REEMBOLSADA
             transaction_obj.motivo = 'Devolución aceptada'
             transaction_obj.save(update_fields=['estado', 'motivo'])
@@ -451,6 +496,17 @@ def refund_accept(request):
                 transaccion=transaction_obj,
                 estado=Transaccion.Estado.REEMBOLSADA,
                 motivo='Devolución aceptada',
+            )
+        else:
+            partial_reason = (
+                f'Devolución parcial aceptada de {refund.cantidad:.2f} {currency}'
+            )
+            transaction_obj.motivo = partial_reason
+            transaction_obj.save(update_fields=['motivo'])
+            TransaccionHistorial.objects.create(
+                transaccion=transaction_obj,
+                estado=Transaccion.Estado.APROBADA,
+                motivo=partial_reason,
             )
 
     return Response(
@@ -806,6 +862,12 @@ def payments(request):
         Transaccion.objects.filter(receptor=company)
         .select_related('informacion__metodo', 'moneda')
         .prefetch_related('historial')
+        .annotate(
+            refunded_total=Sum(
+                'reembolsos__cantidad',
+                filter=Q(reembolsos__estado=Reembolso.Estado.ACEPTADO),
+            )
+        )
         .order_by('-fecha')
     )
     return Response(

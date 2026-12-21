@@ -240,12 +240,27 @@ paths:
       summary: Solicitar un reembolso
       description: |
         Solicita el reembolso de una transacción de la empresa autenticada. La petición se acepta
-        para su procesamiento (202). Si el `transaction_id` no existe o no pertenece a la empresa
-        se responde 404; si ya hay una devolución pendiente, 409.
+        para su procesamiento (202). El importe es opcional: si se omite se solicita todo el
+        importe restante devolvible. Se permiten devoluciones parciales sucesivas sobre el mismo
+        pago; el restante se calcula como el importe del pago menos las devoluciones aceptadas.
+        Si el `transaction_id` no existe o no pertenece a la empresa se responde 404; si ya hay
+        una devolución pendiente, 409.
       security:
         - bearerAuth: []
       parameters:
         - $ref: "#/components/parameters/TransactionId"
+        - name: amount
+          in: query
+          required: false
+          description: |
+            Importe opcional de la devolución, con dos decimales. Debe ser mayor que 0 y no
+            superar el importe restante devolvible. Si se omite se solicita todo el restante.
+          schema:
+            type: number
+            format: double
+            multipleOf: 0.01
+            minimum: 0.01
+          example: 15.0
         - name: reason
           in: query
           required: false
@@ -271,7 +286,10 @@ paths:
                 code: REFUND_ALREADY_PENDING
                 message: Ya existe una devolución pendiente para esa transacción.
         "400":
-          description: El pago no está aprobado y no se puede devolver.
+          description: |
+            El pago no está aprobado (`PAYMENT_NOT_REFUNDABLE`), el importe no es válido
+            (`VALIDATION_ERROR`) o supera el restante devolvible
+            (`REFUND_AMOUNT_EXCEEDS_REMAINING`).
           content:
             application/json:
               schema:
@@ -299,6 +317,11 @@ paths:
       tags:
         - Reembolsos
       summary: Aceptar un reembolso
+      description: |
+        Acepta una devolución pendiente y descuenta su importe del saldo de la empresa. Si la
+        devolución es parcial, el pago sigue en `approved` y se registra el evento en su
+        historial; cuando la suma de devoluciones aceptadas cubre el total del pago, la
+        transacción pasa a `refunded`.
       security:
         - bearerAuth: []
       parameters:
@@ -1307,6 +1330,8 @@ components:
         - request_id
         - transaction_id
         - status
+        - amount
+        - remaining_amount
       properties:
         request_id:
           type: string
@@ -1319,6 +1344,18 @@ components:
           enum:
             - pending
           example: pending
+        amount:
+          type: number
+          format: double
+          multipleOf: 0.01
+          description: Importe solicitado para esta devolución.
+          example: 15.0
+        remaining_amount:
+          type: number
+          format: double
+          multipleOf: 0.01
+          description: Importe que quedaría pendiente de devolver si esta solicitud se acepta.
+          example: 27.5
 
     RefundActionResponse:
       type: object
@@ -1341,6 +1378,7 @@ components:
         - id
         - transaction_id
         - amount
+        - payment_amount
         - currency
         - client
         - reference
@@ -1364,7 +1402,14 @@ components:
           type: number
           format: double
           multipleOf: 0.01
+          description: Importe de esta devolución (puede ser una parte del pago).
           example: 12.5
+        payment_amount:
+          type: number
+          format: double
+          multipleOf: 0.01
+          description: Importe total del pago asociado.
+          example: 42.5
         currency:
           type: string
           enum:
@@ -1454,6 +1499,8 @@ components:
       required:
         - transaction_id
         - amount
+        - refunded_amount
+        - remaining_amount
         - currency
         - client
         - reference
@@ -1486,6 +1533,18 @@ components:
           type: number
           format: double
           multipleOf: 0.01
+          example: 12.5
+        refunded_amount:
+          type: number
+          format: double
+          multipleOf: 0.01
+          description: Suma de las devoluciones ya aceptadas sobre el pago.
+          example: 0
+        remaining_amount:
+          type: number
+          format: double
+          multipleOf: 0.01
+          description: Importe del pago que aún se puede devolver.
           example: 12.5
         currency:
           type: string

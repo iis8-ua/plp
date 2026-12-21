@@ -72,27 +72,36 @@ GET /payments
 Cabecera Bearer. Requiere empresa.
 = 200: array de {
   transaction_id, reference, client, invoice, concept, amount,
-  currency, payment_method, status, reason, history, created_at
+  refunded_amount, remaining_amount, currency, payment_method,
+  status, reason, history, created_at
 }
+refunded_amount: suma de las devoluciones aceptadas del pago
+remaining_amount: importe del pago que aún se puede devolver
 status: pending | approved | rejected | refunded
 history: [ { id, status, reason, created_at } ]
 Solo devuelve los pagos de la empresa autenticada.
 
 DEVOLUCIONES
 ============
-POST /refunds/request?transaction_id=<uuid>&reason=<texto opcional>
+POST /refunds/request?transaction_id=<uuid>&amount=<importe opcional>&reason=<texto opcional>
 Cabecera Bearer. Requiere empresa.
-= 202: { request_id, transaction_id, status: "pending" }
-= 400: el pago no está aprobado (PAYMENT_NOT_REFUNDABLE)
+= 202: { request_id, transaction_id, status: "pending", amount, remaining_amount }
+- amount es opcional; si se omite se solicita todo el importe restante devolvible.
+- Se admiten devoluciones parciales sucesivas; el restante es el importe del
+  pago menos las devoluciones ya aceptadas.
+- remaining_amount es lo que quedaría por devolver si se acepta esta solicitud.
+= 400: el pago no está aprobado (PAYMENT_NOT_REFUNDABLE), el importe no es
+  válido (VALIDATION_ERROR) o supera el restante (REFUND_AMOUNT_EXCEEDS_REMAINING)
 = 404: transacción inexistente o de otra empresa
 = 409: ya existe una devolución pendiente para esa transacción
 
 POST /refunds/accept?id=<uuid de devolución>
 Cabecera Bearer. Requiere empresa.
 = 200: { refund, balance }
-- Marca la devolución como aceptada y descuenta el importe del saldo
-  de su moneda.
-- Si cubre el total del pago, la transacción pasa a REEMBOLSADA.
+- Marca la devolución como aceptada y descuenta su importe del saldo de su moneda.
+- Si es parcial, el pago sigue APROBADA y se registra el evento en su historial.
+- Cuando la suma de devoluciones aceptadas cubre el total del pago, la
+  transacción pasa a REEMBOLSADA.
 = 400: devolución ya resuelta o saldo insuficiente
 = 404: devolución inexistente o de otra empresa
 
@@ -105,9 +114,11 @@ Cabecera Bearer. Requiere empresa.
 GET /refunds
 Cabecera Bearer. Requiere empresa.
 = 200: array de {
-  id, transaction_id, reference, client, amount, currency,
+  id, transaction_id, reference, client, amount, payment_amount, currency,
   reason, status, created_at
 }
+amount: importe de esa devolución (puede ser parcial)
+payment_amount: importe total del pago asociado
 status: pending | accepted | rejected
 
 EMPRESAS

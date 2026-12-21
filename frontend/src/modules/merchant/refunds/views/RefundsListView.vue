@@ -170,7 +170,17 @@ onMounted(() => {
             <span class="text-ink">{{ row.client }}</span>
           </template>
           <template #cell-amount="{ row }">
-            <span class="font-semibold text-ink">{{ formatCurrency(row.amount, row.currency) }}</span>
+            <div class="flex flex-col items-start gap-1">
+              <span class="font-semibold text-ink">
+                {{ formatCurrency(row.amount, row.currency) }}
+              </span>
+              <span
+                v-if="row.paymentAmount && row.amount < row.paymentAmount"
+                class="rounded-pill bg-brand-100 px-2 py-0.5 text-[10px] font-semibold leading-none text-brand-700"
+              >
+                Parcial
+              </span>
+            </div>
           </template>
           <template #cell-reason="{ row }">
             <span class="text-[12px] text-muted">{{ row.reason }}</span>

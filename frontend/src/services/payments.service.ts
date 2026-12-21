@@ -12,6 +12,8 @@ interface ApiPaymentHistory {
 interface ApiPayment {
   transaction_id: string
   amount: number
+  refunded_amount?: number
+  remaining_amount?: number
   currency?: string
   client?: string
   reference?: string
@@ -100,6 +102,8 @@ function mapApiPayment(payment: ApiPayment): Payment {
   const status = mapStatus(payment.status)
   const concept = conceptFor(payment)
   const reason = payment.reason?.trim() || STATUS_REASONS[status]
+  const refundedAmount = payment.refunded_amount ?? 0
+  const remainingAmount = payment.remaining_amount ?? Math.max(0, payment.amount - refundedAmount)
 
   return {
     id: payment.transaction_id,
@@ -110,6 +114,8 @@ function mapApiPayment(payment: ApiPayment): Payment {
     method: payment.payment_method ?? 'card',
     concept,
     amount: payment.amount,
+    refundedAmount,
+    remainingAmount,
     currency: toCurrency(payment.currency),
     status,
     reason,

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import AppButton from '@/shared/components/ui/AppButton.vue'
+import AppInput from '@/shared/components/ui/AppInput.vue'
 import AppModal from '@/shared/components/ui/AppModal.vue'
 import AppTextarea from '@/shared/components/ui/AppTextarea.vue'
 import { formatCurrency, formatFullDateTime } from '@/shared/utils/format'
@@ -15,16 +16,59 @@ const props = withDefaults(
   { loading: false },
 )
 
-const emit = defineEmits<{ confirm: [reason: string]; cancel: [] }>()
+const emit = defineEmits<{
+  confirm: [payload: { reason: string; amount: number }]
+  cancel: []
+}>()
 
 const reason = ref('')
+const amountInput = ref('')
+const error = ref('')
+
+const maxAmount = computed(() => props.payment?.remainingAmount ?? 0)
+
+const parsedAmount = computed(() => {
+  const normalized = amountInput.value.trim().replace(',', '.')
+  return normalized === '' ? Number.NaN : Number(normalized)
+})
+
+const remainingAfter = computed(() => {
+  if (!Number.isFinite(parsedAmount.value)) return maxAmount.value
+  return Math.max(0, maxAmount.value - parsedAmount.value)
+})
 
 watch(
   () => props.open,
   (open) => {
-    if (open) reason.value = ''
+    if (open && props.payment) {
+      reason.value = ''
+      amountInput.value = props.payment.remainingAmount.toFixed(2)
+      error.value = ''
+    }
   },
 )
+
+function submit(): void {
+  if (!props.payment) return
+  const raw = amountInput.value.trim().replace(',', '.')
+  const value = parsedAmount.value
+
+  if (!Number.isFinite(value) || value <= 0) {
+    error.value = 'Introduce un importe válido mayor que 0.'
+    return
+  }
+  if (!/^\d+(\.\d{1,2})?$/.test(raw)) {
+    error.value = 'Usa como máximo dos decimales.'
+    return
+  }
+  if (value > maxAmount.value) {
+    error.value = `El importe máximo es ${formatCurrency(maxAmount.value, props.payment.currency)}.`
+    return
+  }
+
+  error.value = ''
+  emit('confirm', { reason: reason.value.trim(), amount: Math.round(value * 100) / 100 })
+}
 </script>
 
 <template>
@@ -65,12 +109,41 @@ watch(
       </div>
 
       <div class="mt-4 rounded-lg bg-app px-5 py-4">
-        <p class="text-[12px] leading-[1.5] text-muted">Importe total</p>
-        <p class="mt-1 text-[28px] font-semibold leading-[1.2] text-ink">
-          {{ formatCurrency(payment.amount, payment.currency) }}
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <p class="text-[12px] leading-[1.5] text-muted">Importe total</p>
+            <p class="mt-1 text-[28px] font-semibold leading-[1.2] text-ink">
+              {{ formatCurrency(payment.amount, payment.currency) }}
+            </p>
+          </div>
+          <div class="text-right">
+            <p class="text-[12px] leading-[1.5] text-muted">Restante devolvible</p>
+            <p class="mt-1 text-[20px] font-semibold leading-[1.2] text-ink">
+              {{ formatCurrency(payment.remainingAmount, payment.currency) }}
+            </p>
+          </div>
+        </div>
+        <p class="mt-2 text-[12px] leading-[1.5] text-muted">
+          Puedes solicitar una devolución total o parcial. El resto del pago seguirá disponible
+          para futuras devoluciones.
         </p>
+      </div>
+
+      <div class="mt-4">
+        <AppInput
+          v-model="amountInput"
+          type="number"
+          inputmode="decimal"
+          label="Importe a devolver"
+          :suffix="payment.currency"
+          :error="error"
+          :hint="`Importe máximo: ${formatCurrency(maxAmount, payment.currency)}`"
+        />
         <p class="mt-1 text-[12px] leading-[1.5] text-muted">
-          La devolución siempre es por el importe total
+          Restante tras esta devolución:
+          <span class="font-medium text-ink">
+            {{ formatCurrency(remainingAfter, payment.currency) }}
+          </span>
         </p>
       </div>
 
@@ -87,7 +160,7 @@ watch(
         <AppButton variant="secondary" :disabled="loading" @click="emit('cancel')">
           Cancelar
         </AppButton>
-        <AppButton :loading="loading" @click="emit('confirm', reason)">
+        <AppButton :loading="loading" @click="submit">
           Solicitar devolución
         </AppButton>
       </div>
