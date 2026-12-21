@@ -237,6 +237,32 @@ class Command(BaseCommand):
             )
             if created:
                 Reembolso.objects.filter(pk=refund.pk).update(fecha=aware(fecha))
+            if estado == 'ACEPTADO':
+                total = sum(
+                    (
+                        item.cantidad
+                        for item in tx.reembolsos.filter(
+                            estado=Reembolso.Estado.ACEPTADO
+                        )
+                    ),
+                    Decimal('0.00'),
+                )
+                if total >= tx.cantidad:
+                    if tx.estado != Transaccion.Estado.REEMBOLSADA:
+                        tx.estado = Transaccion.Estado.REEMBOLSADA
+                        tx.motivo = 'Devolución aceptada'
+                        tx.save(update_fields=['estado', 'motivo'])
+                    if not tx.historial.filter(
+                        estado=Transaccion.Estado.REEMBOLSADA
+                    ).exists():
+                        evento = TransaccionHistorial.objects.create(
+                            transaccion=tx,
+                            estado=Transaccion.Estado.REEMBOLSADA,
+                            motivo='Devolución aceptada',
+                        )
+                        TransaccionHistorial.objects.filter(pk=evento.pk).update(
+                            fecha=aware(fecha)
+                        )
 
     # ------------------------------------------------------------------- Tickets
 
