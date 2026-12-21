@@ -93,11 +93,11 @@ La implementación actual es una **API REST/JSON** sobre Django + Django REST Fr
 
 | ID | Requisito | Endpoint | Prioridad |
 |---|---|---|---|
-| RF-27 | Solicitud de devolución total de una transacción propia, con motivo opcional. 202; 404 si no existe o es de otra empresa; 409 si ya hay una pendiente. | `POST /refunds/request` | Must |
+| RF-27 | Solicitud de devolución total o parcial de una transacción propia, con motivo e importe opcional. Si se omite el importe se solicita todo el restante devolvible. 202; 400 si el importe no es válido o supera el restante; 404 si no existe o es de otra empresa; 409 si ya hay una pendiente. | `POST /refunds/request` | Must |
 | RF-28 | Aceptar o rechazar una devolución por su UUID. 200; 400 si ya está resuelta o el saldo no cubre el importe; 404 si no existe o es de otra empresa. | `POST /refunds/accept?id=`, `POST /refunds/reject?id=` | Must |
-| RF-29 | Solo devoluciones totales: el importe coincide con el del pago. | — | Must |
-| RF-30 | Al aceptar se descuenta el importe del saldo de esa moneda y, si es total, la transacción pasa a `REEMBOLSADA`. | — | Must |
-| RF-31 | Listado de devoluciones de la empresa con cliente, referencia, importe, moneda, motivo, estado y fecha. | `GET /refunds` | Should |
+| RF-29 | Se admiten devoluciones parciales sucesivas; el importe restante es el del pago menos la suma de devoluciones aceptadas. | — | Must |
+| RF-30 | Al aceptar se descuenta el importe del saldo de esa moneda y se registra el evento en el historial; solo cuando la suma de aceptadas cubre el total la transacción pasa a `REEMBOLSADA`. | — | Must |
+| RF-31 | Listado de devoluciones de la empresa con cliente, referencia, importe, importe del pago, moneda, motivo, estado y fecha. | `GET /refunds` | Should |
 | RF-32 | Solo se puede solicitar devolución si el pago está en estado `APROBADA`; si no, 400 `PAYMENT_NOT_REFUNDABLE`. | — | Must |
 
 ### 4.6 Tickets de soporte

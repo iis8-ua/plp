@@ -1,36 +1,82 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useBalanceStore } from '@/stores/balance.store'
 import { usePaymentsStore } from '@/stores/payments.store'
+import { useRefundsStore } from '@/stores/refunds.store'
+import { useUiStore } from '@/stores/ui.store'
 import AppBreadcrumbs from '@/shared/components/layout/AppBreadcrumbs.vue'
 import BalanceChips from '@/shared/components/data/BalanceChips.vue'
 import Timeline from '@/shared/components/data/Timeline.vue'
 import AppButton from '@/shared/components/ui/AppButton.vue'
 import PageErrorState from '@/shared/components/ui/PageErrorState.vue'
 import StatusBadge from '@/shared/components/ui/StatusBadge.vue'
+import RefundRequestDialog from '@/modules/merchant/payments/components/RefundRequestDialog.vue'
 import { formatCurrency, formatFullDateTime } from '@/shared/utils/format'
 
 const route = useRoute()
 const router = useRouter()
 const payments = usePaymentsStore()
 const balances = useBalanceStore()
+const refunds = useRefundsStore()
+const ui = useUiStore()
 
 const paymentId = computed(() => String(route.params.id ?? ''))
 const payment = computed(() => payments.getById(paymentId.value))
 
+const refundedAmount = computed(() => payment.value?.refundedAmount ?? 0)
+const remainingAmount = computed(() => payment.value?.remainingAmount ?? 0)
+
+const pendingRefund = computed(() => {
+  if (!payment.value) return undefined
+  return refunds.refunds.find(
+    (refund) =>
+      refund.transactionId === payment.value!.transactionId && refund.status === 'pendiente',
+  )
+})
+
+const isPartiallyRefunded = computed(() => refundedAmount.value > 0 && remainingAmount.value > 0)
+const canRequestRefund = computed(
+  () =>
+    payment.value?.status === 'aceptado' &&
+    remainingAmount.value > 0 &&
+    !pendingRefund.value,
+)
+
+const requestOpen = ref(false)
+
 const title = computed(() => {
   if (!payment.value) return ''
-  if (payment.value.status === 'aceptado') return 'Pago correcto'
   if (payment.value.status === 'reembolsado') return 'Devolución completada'
+  if (isPartiallyRefunded.value) return 'Devolución parcial'
+  if (payment.value.status === 'aceptado') return 'Pago correcto'
   if (payment.value.status === 'pendiente') return 'Pendiente de confirmación'
   return payment.value.reason
 })
 
 const history = computed(() => [...(payment.value?.history ?? [])])
 
+async function confirmRequest(payload: { reason: string; amount: number }): Promise<void> {
+  if (!payment.value) return
+  const current = payment.value
+  try {
+    await refunds.request(current, payload.reason, payload.amount)
+    await payments.load(true)
+    requestOpen.value = false
+    ui.pushToast(
+      'success',
+      `Solicitud de devolución de ${formatCurrency(payload.amount, current.currency)} enviada`,
+    )
+  } catch (cause) {
+    ui.pushToast(
+      'error',
+      cause instanceof Error ? cause.message : 'No se pudo solicitar la devolución.',
+    )
+  }
+}
+
 onMounted(async () => {
-  await Promise.all([balances.load(), payments.load()])
+  await Promise.all([balances.load(), payments.load(), refunds.load()])
 })
 </script>
 
@@ -73,6 +119,13 @@ onMounted(async () => {
             Devolución total de {{ formatCurrency(payment.amount, payment.currency) }}. El abono
             original está revertido.
           </p>
+          <p
+            v-else-if="isPartiallyRefunded"
+            class="mt-1 text-[12px] leading-[1.5] text-muted"
+          >
+            Se han devuelto {{ formatCurrency(refundedAmount, payment.currency) }} y quedan
+            {{ formatCurrency(remainingAmount, payment.currency) }} disponibles para devolver.
+          </p>
 
           <div class="mt-6 grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2">
             <div>
@@ -100,6 +153,45 @@ onMounted(async () => {
             <p class="mt-1 text-[20px] font-semibold leading-[1.5] text-ink">
               {{ formatCurrency(payment.amount, payment.currency) }}
             </p>
+
+            <div
+              v-if="payment.status === 'aceptado' || payment.status === 'reembolsado'"
+              class="mt-4 grid grid-cols-2 gap-4 border-t border-line pt-4"
+            >
+              <div>
+                <p class="text-[12px] leading-[1.5] text-muted">Devuelto</p>
+                <p class="mt-1 text-[16px] font-semibold leading-[1.5] text-ink">
+                  {{ formatCurrency(refundedAmount, payment.currency) }}
+                </p>
+              </div>
+              <div>
+                <p class="text-[12px] leading-[1.5] text-muted">Restante devolvible</p>
+                <p class="mt-1 text-[16px] font-semibold leading-[1.5] text-ink">
+                  {{ formatCurrency(remainingAmount, payment.currency) }}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div
+            v-if="pendingRefund"
+            class="mt-4 rounded-md border border-line bg-app px-4 py-3 text-[13px] leading-[1.5] text-muted"
+          >
+            Hay una solicitud de devolución de
+            {{ formatCurrency(pendingRefund.amount, pendingRefund.currency) }} pendiente de
+            resolver.
+          </div>
+
+          <div v-if="payment.status === 'aceptado'" class="mt-4">
+            <AppButton :disabled="!canRequestRefund" @click="requestOpen = true">
+              {{
+                pendingRefund
+                  ? 'Solicitud pendiente'
+                  : remainingAmount > 0
+                    ? 'Solicitar devolución'
+                    : 'Pago totalmente devuelto'
+              }}
+            </AppButton>
           </div>
         </section>
 
@@ -113,6 +205,13 @@ onMounted(async () => {
         </div>
       </div>
 
+      <RefundRequestDialog
+        :open="requestOpen"
+        :payment="payment ?? null"
+        :loading="refunds.saving"
+        @confirm="confirmRequest"
+        @cancel="requestOpen = false"
+      />
     </template>
   </div>
 </template>

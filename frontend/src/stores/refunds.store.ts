@@ -100,11 +100,11 @@ export const useRefundsStore = defineStore('refunds', () => {
     if (index >= 0) refunds.value[index] = refund
   }
 
-  async function request(payment: Payment, reason = ''): Promise<Refund> {
+  async function request(payment: Payment, reason = '', amount?: number): Promise<Refund> {
     saving.value = true
     error.value = ''
     try {
-      const refund = await requestRefund(payment, reason)
+      const refund = await requestRefund(payment, reason, amount)
       refunds.value = [refund, ...refunds.value]
       return refund
     } finally {

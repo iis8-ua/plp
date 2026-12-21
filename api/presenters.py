@@ -1,4 +1,6 @@
 
+from decimal import Decimal
+
 PAYMENT_STATUS = {
     'PENDIENTE': 'pending',
     'APROBADA': 'approved',
@@ -71,6 +73,8 @@ def user_payload(user):
 def payment_payload(tx):
     info = tx.informacion
     status = PAYMENT_STATUS.get(tx.estado, tx.estado.lower())
+    refunded = getattr(tx, 'refunded_total', None) or Decimal('0.00')
+    remaining = tx.cantidad - refunded
     history = [
         {
             'id': str(event.pk),
@@ -87,6 +91,8 @@ def payment_payload(tx):
         'invoice': tx.num_factura or '',
         'concept': tx.concepto,
         'amount': float(tx.cantidad),
+        'refunded_amount': float(refunded),
+        'remaining_amount': float(remaining),
         'currency': tx.moneda_id,
         'payment_method': PAYMENT_METHODS.get(info.metodo.nombre, info.metodo.nombre.lower()),
         'status': status,
@@ -104,6 +110,7 @@ def refund_payload(refund):
         'reference': tx.referencia or '',
         'client': tx.informacion.titular,
         'amount': float(refund.cantidad),
+        'payment_amount': float(tx.cantidad),
         'currency': tx.moneda_id,
         'reason': refund.motivo or '',
         'status': REFUND_STATUS.get(refund.estado, refund.estado.lower()),

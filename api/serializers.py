@@ -1,5 +1,7 @@
 """Serializers de DRF que validan los bodies/query de api/api.yaml."""
 
+from decimal import Decimal
+
 from rest_framework import serializers
 
 
@@ -11,6 +13,15 @@ class WithdrawQuerySerializer(serializers.Serializer):
     amount = serializers.FloatField(required=True, min_value=0.01)
     currency = serializers.ChoiceField(
         choices=['EUR', 'USD', 'GBP'], required=False, default='EUR'
+    )
+
+
+class RefundRequestQuerySerializer(serializers.Serializer):
+    amount = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        min_value=Decimal('0.01'),
+        required=False,
     )
 
 

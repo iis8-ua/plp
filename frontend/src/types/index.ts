@@ -137,6 +137,8 @@ export interface Payment {
   method: string
   concept: string
   amount: number
+  refundedAmount: number
+  remainingAmount: number
   currency: Currency
   status: PaymentStatus
   reason: string
@@ -158,6 +160,7 @@ export interface Refund {
   reference: string
   client: string
   amount: number
+  paymentAmount: number
   currency: Currency
   reason: string
   status: RefundStatus
