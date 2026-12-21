@@ -64,11 +64,14 @@ function historyFor(
   if (payment.history && payment.history.length > 0) {
     return payment.history.map((event) => {
       const eventStatus = mapStatus(event.status)
+      const description = event.reason ?? STATUS_REASONS[eventStatus]
+      const partialRefund =
+        eventStatus === 'aceptado' && description.startsWith('Devolución parcial')
       return {
         id: event.id,
         at: normalizeApiDate(event.created_at ?? ''),
-        title: STATUS_TITLES[eventStatus],
-        description: event.reason ?? STATUS_REASONS[eventStatus],
+        title: partialRefund ? 'Devolución parcial' : STATUS_TITLES[eventStatus],
+        description,
         tone:
           eventStatus === 'aceptado'
             ? 'accent'
