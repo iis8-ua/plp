@@ -30,6 +30,7 @@ class RequestAuditMiddleware:
     def _safe_log(self, request, status_code, error_code):
         try:
             transaction_id = getattr(request, 'plp_transaction_id', None)
+            username = getattr(request, 'plp_username', None)
             destination_ip = (
                 request.META.get('SERVER_ADDR')
                 or request.META.get('REMOTE_ADDR')
@@ -44,6 +45,7 @@ class RequestAuditMiddleware:
                 'status': status_code,
                 'error_code': error_code,
                 'transaction_id': str(transaction_id) if transaction_id else None,
+                'username': username or None,
             }
             write_audit(entry)
         except Exception:
