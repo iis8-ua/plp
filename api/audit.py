@@ -42,3 +42,12 @@ def write_audit(entry):
         audit_logger.info(json.dumps(entry, ensure_ascii=False))
     except Exception:
         pass
+
+
+def set_audit_username(request, username):
+    """Guarda el usuario autenticado en el request original para el middleware."""
+    try:
+        django_request = getattr(request, '_request', request)
+        django_request.plp_username = username
+    except Exception:
+        pass

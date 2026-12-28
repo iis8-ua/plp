@@ -81,6 +81,8 @@ class AuditLogTests(APITestCase):
             format='json',
             SERVER_ADDR='172.18.0.2',
             HTTP_HOST='pasalapasta.test',
+            REMOTE_ADDR='198.51.100.7',
+            HTTP_X_FORWARDED_FOR='203.0.113.5, 10.0.0.1',
         )
         self.assertEqual(response.status_code, 200)
 
@@ -89,9 +91,11 @@ class AuditLogTests(APITestCase):
         self.assertEqual(entry['path'], '/login')
         self.assertEqual(entry['destination_host'], 'pasalapasta.test')
         self.assertEqual(entry['destination_ip'], '172.18.0.2')
+        self.assertEqual(entry['client_ip'], '203.0.113.5')
         self.assertEqual(entry['status'], 200)
         self.assertIsNone(entry['error_code'])
         self.assertIsNone(entry['transaction_id'])
+        self.assertEqual(entry['username'], 'comercio')
         self.assertIn('timestamp', entry)
 
     def test_error_request_is_logged_with_status_and_error_code(self):
@@ -117,7 +121,35 @@ class AuditLogTests(APITestCase):
         entry = self.last_entry()
         self.assertEqual(entry['status'], 401)
         self.assertEqual(entry['error_code'], 'INVALID_CREDENTIALS')
+        self.assertIsNone(entry['username'])
         self.assertNotIn(secret, self.all_log_text())
+
+    def test_authenticated_request_logs_username_and_real_ip(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {self.tokens['admin']}")
+        response = self.client.get(
+            '/companies',
+            HTTP_X_REAL_IP='192.0.2.44',
+            REMOTE_ADDR='10.0.0.1',
+        )
+        self.assertEqual(response.status_code, 200)
+        entry = self.last_entry()
+        self.assertEqual(entry['username'], 'admin')
+        self.assertEqual(entry['client_ip'], '192.0.2.44')
+
+    def test_client_ip_falls_back_to_remote_addr(self):
+        self.login()
+        response = self.client.get('/balance', REMOTE_ADDR='198.51.100.9')
+        self.assertEqual(response.status_code, 200)
+        entry = self.last_entry()
+        self.assertEqual(entry['username'], 'comercio')
+        self.assertEqual(entry['client_ip'], '198.51.100.9')
+
+    def test_unauthenticated_request_logs_null_username(self):
+        response = self.client.get('/balance', REMOTE_ADDR='198.51.100.20')
+        self.assertEqual(response.status_code, 401)
+        entry = self.last_entry()
+        self.assertIsNone(entry['username'])
+        self.assertEqual(entry['client_ip'], '198.51.100.20')
 
     def test_pay_approved_and_rejected_log_transaction_id(self):
         self.login()
