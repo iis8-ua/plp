@@ -8,6 +8,8 @@ from rest_framework.authentication import TokenAuthentication
 from rest_framework.authtoken.models import Token
 from rest_framework.exceptions import AuthenticationFailed
 
+from .audit import set_audit_username
+
 
 def token_ttl_seconds():
     return int(getattr(settings, 'TOKEN_TTL_SECONDS', 3600))
@@ -28,6 +30,13 @@ def issue_token(user):
 
 class BearerTokenAuthentication(TokenAuthentication):
     keyword = 'Bearer'
+
+    def authenticate(self, request):
+        result = super().authenticate(request)
+        if result is not None:
+            user, _token = result
+            set_audit_username(request, user.username)
+        return result
 
     def authenticate_credentials(self, key):
         user, token = super().authenticate_credentials(key)

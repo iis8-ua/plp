@@ -31,6 +31,7 @@ from pagos.models import (
 )
 
 from . import presenters
+from .audit import set_audit_username
 from .authentication import issue_token, token_ttl_seconds
 from .permissions import HasCompany, IsAdminRole, company_for, role_for
 from .serializers import (
@@ -142,6 +143,7 @@ def login(request):
             'INVALID_CREDENTIALS', 'Usuario o contraseña incorrectos.', status.HTTP_401_UNAUTHORIZED
         )
 
+    set_audit_username(request, user.username)
     token = issue_token(user)
     return Response(
         {
